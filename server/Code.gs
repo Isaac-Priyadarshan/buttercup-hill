@@ -118,7 +118,7 @@ function renamed_() {
     const u = JSON.parse(all[g]); u.name = 'Ghost'; saveP_(g, u);
     Object.keys(all).forEach(k => { if (k !== g && k.indexOf('U:') === 0 || k === 'fams') { p.setProperty('old:' + k, all[k]); p.deleteProperty(k) } else if (k.indexOf('s:') === 0 || k === 'door') p.deleteProperty(k) });
     saveP_('ready', 2);
-    try { book_().rename('Zavro Haven Data'); const t = tab_(T_START), n = t.getLastRow(); if (n > 4) t.getRange(5, 1, n - 4, 3).setValues(Array.from({ length: n - 4 }, (_, i) => i ? ['', '', ''] : ['Ghost', 'Password chosen', 'Runs the control room: people, families, passwords and history'])); t.getRange(1, 1).setValue('Zavro Haven') } catch (x) { console.error(x) }
+    try { book_().rename('___Zavro Haven Ghost'); const t = tab_(T_START), n = t.getLastRow(); if (n > 4) t.getRange(5, 1, n - 4, 3).setValues(Array.from({ length: n - 4 }, (_, i) => i ? ['', '', ''] : ['Ghost', 'Password chosen', 'Runs the control room: people, families, passwords and history'])); t.getRange(1, 1).setValue('Zavro Haven') } catch (x) { console.error(x) }
   })
 }
 function setup() {
@@ -137,7 +137,7 @@ function setup() {
 function tab_(n, b) { b = b || book_(); return b.getSheetByName(n) || b.insertSheet(n) }
 /* a new family: its own sheet, its own link */
 function makeFam_(id, name) {
-  const F = fams_(), b = SpreadsheetApp.create('Zavro Haven, ' + name), first = b.getSheets()[0]; F[id] = { name: name, code: code_(), sheet: b.getId() }; books_[id] = b;
+  const F = fams_(), b = SpreadsheetApp.create('___Zavro Haven ' + name), first = b.getSheets()[0]; F[id] = { name: name, code: code_(), sheet: b.getId() }; books_[id] = b;
   first.setName('Money'); put_(b, 'Money', H_MONEY, []); const h = tab_(T_HIST, b); h.getRange(1, 1, 1, 5).setValues([['When', 'Who', 'Where', 'What', 'Details']]).setFontWeight('bold'); h.setFrozenRows(1);
   const d = tab_(T_DATA, b); d.getRange(1, 1, 1, 5).setValues([H_DATA]); d.hideSheet(); saveP_('fams', F); return id
 }
@@ -227,7 +227,7 @@ function admin_(q) {
     const seat = (id, p, fam, role) => { if (['member', 'viewer'].indexOf(role) < 0) stop_('bad'); if (!F[fam]) stop_('nofam'); let home = ''; if (role === 'member') { const used = Object.keys(all).filter(i => i !== id && all[i].fam === fam && all[i].home).map(i => all[i].home); home = p.fam === fam && p.home && used.indexOf(p.home) < 0 ? p.home : ['isaac', 'jenny'].find(h => used.indexOf(h) < 0); if (!home) stop_('homes') } p.role = role; p.fam = fam; p.home = home; delete p.want; delete p.note };
     if (q.do === 'door') { const h = +q.h; saveP_('door', h < 0 ? {} : { on: 1, until: h ? Date.now() + Math.min(h, 720) * 36e5 : 0 }); note(h < 0 ? 'Closed sign-ups' : 'Opened sign-ups', h > 0 ? 'for ' + h + ' hours' : ''); return view() }
     if (q.do === 'fam') { newFam(q.name); return view() }
-    if (q.do === 'famname') { const n = clean_(q.name); if (!F[q.id] || !n) stop_('bad'); if (Object.keys(F).some(i => i !== q.id && F[i].name.toLowerCase() === n.toLowerCase())) stop_('famtaken'); note('Renamed a family', F[q.id].name + ' to ' + n); F[q.id].name = n; saveP_('fams', F); famBook_(q.id).rename('Zavro Haven, ' + n); return view() }
+    if (q.do === 'famname') { const n = clean_(q.name); if (!F[q.id] || !n) stop_('bad'); if (Object.keys(F).some(i => i !== q.id && F[i].name.toLowerCase() === n.toLowerCase())) stop_('famtaken'); note('Renamed a family', F[q.id].name + ' to ' + n); F[q.id].name = n; saveP_('fams', F); famBook_(q.id).rename('___Zavro Haven ' + n); return view() }
     if (q.do === 'relink') { if (!F[q.id]) stop_('bad'); F[q.id].code = code_(); saveP_('fams', F); note('Made a new link', F[q.id].name); return view() }
     if (q.do === 'add') {
       const n = clean_(q.name); if (n.length < 2) stop_('bad'); if (HELD.test(n)) stop_('taken'); if (Object.keys(all).some(i => called_(all[i], n))) stop_('taken'); if (Object.keys(all).length >= 60) stop_('full');
