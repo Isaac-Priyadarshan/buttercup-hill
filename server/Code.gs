@@ -5,7 +5,7 @@ const ROUNDS = 400, DAYS = 60, TRIES = 5, CELL = 45000, T_DATA = 'App data', T_S
 const H_DATA = ['Page', 'Version', 'Saved', 'By', 'Contents (kept by the app, please don’t edit)'], H_MONEY = ['Date', 'Type', 'Amount (₹)', 'Category', 'Note', 'Who', 'For', 'Account', 'To account'];
 const DOC = /^(home|members|pulse|wealth|plan-rep|plan-\d{4}-\d\d|money-\d{4}-\d\d|review-\d{4}-\d\d|me\/(meta|day-\d{4}-\d\d-\d\d))$/;
 /* names nobody can take, so that no one can pretend to run the place */
-const HELD = /^(ghost|admin|administrator|zavro|zavro haven|support)$/i;
+const HELD = /^(ghost|ghost\.zavro|admin|administrator|zavro|zavro haven|support)$/i;
 const MONEY = /^(wealth|money-|review-)/;
 
 function doGet() { ensure_(); return out_({ ok: 1, name: 'Zavro Haven' }) }
@@ -39,7 +39,7 @@ function once_() { const h = rand_() + rand_(), n = i => parseInt(h.slice(i * 8,
 const setPw_ = (u, pw, must) => { u.salt = rand_(); u.hash = hash_(pw, u.salt); u.must = must ? 1 : 0; u.ep = (u.ep || 0) + 1; u.fails = 0; u.until = 0 };
 const clean_ = s => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
 function login_(q) {
-  const name = clean_(q.n).toLowerCase();
+  const name = clean_(q.n).toLowerCase().replace(/^ghost\.zavro$/, 'ghost');
   return locked_(() => {
     const all = users_(), id = Object.keys(all).find(i => called_(all[i], name)), u = id && all[id];
     if (!u) { hash_(q.p || '', 'nobody'); Utilities.sleep(300); stop_('wrong') }
@@ -85,7 +85,7 @@ function password_(q) {
 
 /* ---------- names and photos: each person changes their own, the admin can change anyone's ---------- */
 /* a name, or an earlier one that still signs in */
-const called_ = (u, n) => [u.name].concat(u.aka || []).some(x => x.toLowerCase() === n.toLowerCase());
+const called_ = (u, n) => [u.name].some(x => x.toLowerCase() === n.toLowerCase());
 const newName_ = (id, name, all) => { const n = clean_(name); if (n.length < 2) stop_('bad'); if (HELD.test(n) && (all[id] || {}).role !== 'master') stop_('taken'); if (Object.keys(all).some(i => i !== id && called_(all[i], n))) stop_('taken'); return n };
 function setPic_(id, u, pic) {
   if (pic && (typeof pic !== 'string' || pic.length > CELL || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+=*$/.test(pic))) stop_('pic');
@@ -109,23 +109,23 @@ function pics_(q) {
 
 /* ---------- first run: the sheet, three accounts and their one-time passwords ---------- */
 function ensure_() { const r = props_().getProperty('ready'); if (!r) setup(); else if (r === '1') renamed_() }
-/* once, for accounts made under the first name of the app */
+/* once, when the app became Zavro Haven: only Ghost stays. Earlier accounts and families are set aside under "old:", and their sheets stay in Drive */
 function renamed_() {
   locked_(() => {
     if (props_().getProperty('ready') !== '1') return;
-    const all = users_(), i = Object.keys(all).find(k => all[k].role === 'master' && all[k].name === 'Admin'), F = fams_();
-    if (i && !Object.keys(all).some(k => all[k].name.toLowerCase() === 'ghost')) { all[i].name = 'Ghost'; all[i].aka = 'Admin'; saveU_(i, all[i]) }
-    if (all.jenny && /^(jenny|pumpkin)$/i.test(all.jenny.name) && !Object.keys(all).some(k => all[k].name.toLowerCase() === 'jenifa')) { all.jenny.name = 'Jenifa'; all.jenny.aka = ['Jenny', 'Pumpkin']; saveU_('jenny', all.jenny) }
-    Object.keys(F).forEach(f => { if (F[f].name === 'Isaac and Jenny') { F[f].name = 'Isaac and Jenifa'; saveP_('fams', F) } try { famBook_(f).rename('Zavro Haven, ' + F[f].name) } catch (x) { console.error(x) } }); saveP_('ready', 2);
-    try { book_().rename('Zavro Haven Data'); const t = tab_(T_START), n = t.getLastRow(); t.getRange(1, 1).setValue('Zavro Haven'); if (n > 4) t.getRange(5, 1, n - 4, 1).getValues().forEach((r, k) => { const to = { admin: 'Ghost', jenny: 'Jenifa' }[String(r[0]).toLowerCase()]; if (to) t.getRange(5 + k, 1).setValue(to) }) } catch (x) { console.error(x) }
+    const p = props_(), all = p.getProperties(), g = Object.keys(all).find(k => k.indexOf('U:') === 0 && JSON.parse(all[k]).role === 'master');
+    if (!g) return;
+    const u = JSON.parse(all[g]); u.name = 'Ghost'; saveP_(g, u);
+    Object.keys(all).forEach(k => { if (k !== g && k.indexOf('U:') === 0 || k === 'fams') { p.setProperty('old:' + k, all[k]); p.deleteProperty(k) } else if (k.indexOf('s:') === 0 || k === 'door') p.deleteProperty(k) });
+    saveP_('ready', 2);
+    try { book_().rename('Zavro Haven Data'); const t = tab_(T_START), n = t.getLastRow(); if (n > 4) t.getRange(5, 1, n - 4, 3).setValues(Array.from({ length: n - 4 }, (_, i) => i ? ['', '', ''] : ['Ghost', 'Password chosen', 'Runs the control room: people, families, passwords and history'])); t.getRange(1, 1).setValue('Zavro Haven') } catch (x) { console.error(x) }
   })
 }
 function setup() {
   locked_(() => {
     if (props_().getProperty('ready')) return;
     const b = book_(), start = tab_(T_START), all = {}, rows = [];
-    makeFam_('f1', 'Isaac and Jenifa');
-    [['admin', 'Ghost', 'master', ''], ['isaac', 'Isaac', 'member', 'isaac'], ['jenny', 'Jenifa', 'member', 'jenny']].forEach(([id, name, role, home]) => { const pw = once_(); all[id] = { name: name, role: role, home: home, money: 1, fam: home ? 'f1' : '' }; setPw_(all[id], pw, 1); saveU_(id, all[id]); rows.push([name, pw, role === 'master' ? 'Runs the control room: people, families, passwords and history' : 'Uses the hill']) });
+    [['admin', 'Ghost', 'master', '']].forEach(([id, name, role, home]) => { const pw = once_(); all[id] = { name: name, role: role, home: home, money: 1, fam: home ? 'f1' : '' }; setPw_(all[id], pw, 1); saveU_(id, all[id]); rows.push([name, pw, role === 'master' ? 'Runs the control room: people, families, passwords and history' : 'Uses the hill']) });
     start.clear(); start.getRange(1, 1, 3, 1).setValues([['Zavro Haven'], ['Sign in with the name and one-time password below. Each person then picks their own, and their line here is wiped.'], ['']]);
     start.getRange(4, 1, 1, 3).setValues([['Name', 'One-time password', 'What it is for']]).setFontWeight('bold'); start.getRange(5, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
     start.getRange(1, 1).setFontSize(20); start.setColumnWidth(1, 160); start.setColumnWidth(2, 280); start.setColumnWidth(3, 380);
