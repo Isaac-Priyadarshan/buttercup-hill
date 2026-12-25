@@ -2,7 +2,7 @@
    The master sheet (the one this script is attached to) holds accounts, all history and private pages. Every family has a sheet of its own:
    one tab, Data, with one row for every plan, money entry and home item. The site reads and saves those rows, and each person's tab is a live view of them.
    Passwords are never stored, only a salted hash of each. Everything the page shows goes through a signed-in session. */
-const ROUNDS = 400, DAYS = 60, TRIES = 5, CELL = 45000, T_DATA = 'App data', T_START = 'Start here', T_HIST = 'History', T_PICS = 'Photos';
+const ROUNDS = 400, DAYS = 60, TRIES = 5, CELL = 45000, T_DATA = 'App data', T_HIST = 'History', T_PICS = 'Photos';
 const H_DATA = ['Page', 'Version', 'Saved', 'By', 'Contents (kept by the app, please don’t edit)'];
 /* the one common shape for everything a family saves. Key and Raw are the site's own copy; the columns before them are for reading */
 const T_ROWS = 'Data', H_ROWS = ['Kind', 'Date', 'Time', 'What', 'Amount (₹)', 'Category', 'Who', 'For', 'State', 'More', 'Updated', 'By', 'Version', 'Key', 'Raw (kept by the site, please don’t edit)'], K_COL = 14;
@@ -39,6 +39,8 @@ function hash_(pw, salt) { const k = Utilities.newBlob(String(pw).normalize('NFK
 const same_ = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0 };
 const WORDS = 'amber basil birch cedar clover coral dawn ember fern fig harbor hazel honey indigo ivy jasmine juniper lantern lilac lotus mango maple marigold meadow mint monsoon nutmeg olive orchid pepper pine plum poppy river saffron sage sparrow spruce sunrise tulip velvet violet walnut willow'.split(' ');
 function once_() { const h = rand_() + rand_(), n = i => parseInt(h.slice(i * 8, i * 8 + 8), 16); return [WORDS[n(0) % WORDS.length], WORDS[n(1) % WORDS.length], WORDS[n(2) % WORDS.length], 1000 + n(3) % 9000].join('-') }
+/* every new or reset account starts with this, and has to choose its own at the first sign-in before anything opens */
+const FIRST = '0000';
 const setPw_ = (u, pw, must) => { u.salt = rand_(); u.hash = hash_(pw, u.salt); u.must = must ? 1 : 0; u.ep = (u.ep || 0) + 1; u.fails = 0; u.until = 0 };
 const clean_ = s => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
 function login_(q) {
@@ -82,7 +84,7 @@ function password_(q) {
   return locked_(() => {
     const all = users_(), u = all[s.id]; if (!same_(hash_(q.old || '', u.salt), u.hash)) { u.fails = (u.fails || 0) + 1; if (u.fails >= TRIES) { u.ep++; u.fails = 0 } saveU_(s.id, u); stop_('wrong') }
     if (same_(hash_(pw, u.salt), u.hash)) stop_('same');
-    setPw_(u, pw, 0); saveU_(s.id, u); saveP_('s:' + sha_(q.t), { u: s.id, x: Date.now() + DAYS * 864e5, ep: u.ep }); forget_(u.name); log_(u.name, 'Sign-in', 'Changed password', ''); return { ok: 1, you: me_(s.id, u) }
+    setPw_(u, pw, 0); saveU_(s.id, u); saveP_('s:' + sha_(q.t), { u: s.id, x: Date.now() + DAYS * 864e5, ep: u.ep }); log_(u.name, 'Sign-in', 'Changed password', ''); return { ok: 1, you: me_(s.id, u) }
   })
 }
 
@@ -110,31 +112,15 @@ function pics_(q) {
   if (want.length && n) t.getRange(1, 1, n, 2).getValues().forEach(r => { if (want.indexOf(r[0]) >= 0) o[r[0]] = [all[r[0]].pv, r[1]] }); return { ok: 1, pics: o }
 }
 
-/* ---------- first run: the sheet, three accounts and their one-time passwords ---------- */
-function ensure_() { const r = props_().getProperty('ready'); if (!r) setup(); else if (r === '1') renamed_() }
-/* once, when the app became Zavro Haven: only Ghost stays. Earlier accounts and families are set aside under "old:", and their sheets stay in Drive */
-function renamed_() {
-  locked_(() => {
-    if (props_().getProperty('ready') !== '1') return;
-    const p = props_(), all = p.getProperties(), g = Object.keys(all).find(k => k.indexOf('U:') === 0 && JSON.parse(all[k]).role === 'master');
-    if (!g) return;
-    const u = JSON.parse(all[g]); u.name = 'Ghost'; saveP_(g, u);
-    Object.keys(all).forEach(k => { if (k !== g && k.indexOf('U:') === 0 || k === 'fams') { p.setProperty('old:' + k, all[k]); p.deleteProperty(k) } else if (k.indexOf('s:') === 0 || k === 'door') p.deleteProperty(k) });
-    saveP_('ready', 2);
-    try { book_().rename('___Zavro Haven Ghost'); const t = tab_(T_START), n = t.getLastRow(); if (n > 4) t.getRange(5, 1, n - 4, 3).setValues(Array.from({ length: n - 4 }, (_, i) => i ? ['', '', ''] : ['Ghost', 'Password chosen', 'Runs the control room: people, families, passwords and history'])); t.getRange(1, 1).setValue('Zavro Haven') } catch (x) { console.error(x) }
-  })
-}
+/* ---------- first run: the sheet and the Ghost account ---------- */
+function ensure_() { if (!props_().getProperty('ready')) setup() }
 function setup() {
   locked_(() => {
     if (props_().getProperty('ready')) return;
-    const b = book_(), start = tab_(T_START), all = {}, rows = [];
-    [['admin', 'Ghost', 'master', '']].forEach(([id, name, role, home]) => { const pw = once_(); all[id] = { name: name, role: role, home: home, money: 1, fam: home ? 'f1' : '' }; setPw_(all[id], pw, 1); saveU_(id, all[id]); rows.push([name, pw, role === 'master' ? 'Runs the control room: people, families, passwords and history' : 'Uses the hill']) });
-    start.clear(); start.getRange(1, 1, 3, 1).setValues([['Zavro Haven'], ['Sign in with the name and one-time password below. Each person then picks their own, and their line here is wiped.'], ['']]);
-    start.getRange(4, 1, 1, 3).setValues([['Name', 'One-time password', 'What it is for']]).setFontWeight('bold'); start.getRange(5, 1, rows.length, 3).setNumberFormat('@').setValues(rows);
-    start.getRange(1, 1).setFontSize(20); start.setColumnWidth(1, 160); start.setColumnWidth(2, 280); start.setColumnWidth(3, 380);
+    const u = { name: 'Ghost', role: 'master', home: '', money: 1, fam: '' }; setPw_(u, FIRST, 1); saveU_('admin', u);
     const d = tab_(T_DATA); d.getRange(1, 1, 1, 5).setValues([H_DATA]); d.hideSheet();
     tab_(T_HIST).getRange(1, 1, 1, 6).setValues([['When', 'Who', 'Family', 'Where', 'What', 'Details']]).setFontWeight('bold'); tab_(T_HIST).setFrozenRows(1);
-    try { b.setActiveSheet(start) } catch (x) {} saveP_('rev', 1); saveP_('ready', 2)
+    saveP_('rev', 1); saveP_('ready', 2)
   })
 }
 function tab_(n, b) { b = b || book_(); return b.getSheetByName(n) || b.insertSheet(n) }
@@ -144,7 +130,6 @@ function makeFam_(id, name) {
   first.setName(T_ROWS); put_(b, T_ROWS, H_ROWS, []); first.getRange(1, K_COL, first.getMaxRows(), 2).setNumberFormat('@'); first.setColumnWidth(4, 320); const h = tab_(T_HIST, b); h.getRange(1, 1, 1, 5).setValues([['When', 'Who', 'Where', 'What', 'Details']]).setFontWeight('bold'); h.setFrozenRows(1);
   saveP_('fams', F); return id
 }
-function forget_(name) { const s = tab_(T_START), n = Math.max(1, s.getLastRow() - 4), v = s.getRange(5, 1, n, 2).getValues(); v.forEach((r, i) => { if (String(r[0]).toLowerCase() === name.toLowerCase()) s.getRange(5 + i, 2).setValue('Password chosen') }) }
 
 /* ---------- the shared book ---------- */
 const obj_ = v => v && typeof v === 'object' && !Array.isArray(v), BADKEY = { __proto__: null, constructor: 1, prototype: 1, ['__proto__']: 1 };
@@ -323,12 +308,12 @@ function admin_(q) {
     if (q.do === 'relink') { if (!F[q.id]) stop_('bad'); F[q.id].code = code_(); saveP_('fams', F); note('Made a new link', F[q.id].name); return view() }
     if (q.do === 'add') {
       const n = clean_(q.name); if (n.length < 2) stop_('bad'); if (HELD.test(n)) stop_('taken'); if (Object.keys(all).some(i => called_(all[i], n))) stop_('taken'); if (Object.keys(all).length >= 60) stop_('full');
-      const pw = once_(), id = 'p' + rand_().slice(0, 10), p = { name: n, money: 1 }; added = p; seat(id, p, q.fam === 'new' ? newFam(q.famname) : q.fam, q.role); setPw_(p, pw, 1); saveU_(id, p); show = { name: n, pw: pw }; note('Added a person', n + (p.fam ? ', ' + F[p.fam].name : ''))
+      const pw = FIRST, id = 'p' + rand_().slice(0, 10), p = { name: n, money: 1 }; added = p; seat(id, p, q.fam === 'new' ? newFam(q.famname) : q.fam, q.role); setPw_(p, pw, 1); saveU_(id, p); show = { name: n, pw: pw }; note('Added a person', n + (p.fam ? ', ' + F[p.fam].name : ''))
     } else {
       if (!u) stop_('bad'); if (q.id === s.id && q.do !== 'name') stop_('self');
       if (q.do === 'assign') { seat(q.id, u, q.fam === 'new' ? newFam(q.famname) : q.fam, q.role); note('Gave a place', u.name + ', ' + F[u.fam].name + ', ' + { member: 'home and money', viewer: 'look only' }[u.role]) }
       else if (q.do === 'remove') { if (u.pv) setPic_(q.id, u, ''); props_().deleteProperty('U:' + q.id); note('Removed an account', u.name); index_(); return view() }
-      else if (q.do === 'reset') { const pw = once_(); setPw_(u, pw, 1); show = { name: u.name, pw: pw }; note('Reset a password', u.name) }
+      else if (q.do === 'reset') { const pw = FIRST; setPw_(u, pw, 1); show = { name: u.name, pw: pw }; note('Reset a password', u.name) }
       else if (q.do === 'off') { u.off = q.v ? 1 : 0; u.ep++; note(u.off ? 'Paused an account' : 'Opened an account', u.name) }
       else if (q.do === 'money') { u.money = q.v ? 1 : 0; note(u.money ? 'Opened Money' : 'Closed Money', u.name) }
       else if (q.do === 'name') { const n = newName_(q.id, q.name, all); note('Renamed', u.name + ' to ' + n); u.name = n }
@@ -342,12 +327,11 @@ function admin_(q) {
   })
 }
 
-/* Forgot Ghost's password? Run this from the editor (only the owner can). A one-time password appears in "Start here" and Ghost picks a new one at sign-in. */
+/* Forgot Ghost's password? Run this from the editor (only the owner can). Ghost goes back to the first password and picks a new one at sign-in. */
 function resetGhost() {
   locked_(() => {
-    const all = users_(), id = Object.keys(all).find(i => all[i].role === 'master'), pw = once_(), s = tab_(T_START); if (!id) throw new Error('No Ghost account.');
-    setPw_(all[id], pw, 1); all[id].locks = 0; saveU_(id, all[id]);
-    s.getRange(5, 1, 1, 2).setNumberFormat('@').setValues([['Ghost', pw]]); log_('Zavro Haven', 'Sign-in', 'Reset a password', 'Ghost, from the script')
+    const all = users_(), id = Object.keys(all).find(i => all[i].role === 'master'); if (!id) throw new Error('No Ghost account.');
+    setPw_(all[id], FIRST, 1); all[id].locks = 0; saveU_(id, all[id]); log_('Zavro Haven', 'Sign-in', 'Reset a password', 'Ghost, from the script')
   })
 }
 
@@ -377,6 +361,6 @@ function unlock_(q) {
     const all = users_(), id = whoIs_(all, q.n), u = id && all[id], B = keyBook_(), k = u && !u.off && B.k[id]; if (!k || k.x < Date.now()) { Utilities.sleep(400); stop_('nokey') }
     const mark = w => keySheet_(R => R.map(x => { if (x[1] === k.u && isKey_(x[2])) x[2] = w; return x }));
     if (!same_(hash_(String(q.k || '').trim().toLowerCase().replace(/[\s-]+/g, '-'), k.s), k.h)) { k.n++; if (k.n >= 5) { delete B.k[id]; mark('Too many wrong tries') } saveP_('keys', B); stop_('nokey') }
-    delete B.k[id]; saveP_('keys', B); setPw_(u, pw, 0); u.locks = 0; saveU_(id, u); mark('Used'); forget_(u.name); log_(u.name, 'Sign-in', 'Chose a new password with a key', ''); return { ok: 1 }
+    delete B.k[id]; saveP_('keys', B); setPw_(u, pw, 0); u.locks = 0; saveU_(id, u); mark('Used'); log_(u.name, 'Sign-in', 'Chose a new password with a key', ''); return { ok: 1 }
   })
 }
