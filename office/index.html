@@ -373,9 +373,9 @@ body.gho .g{border-radius:16px;border-color:#a9b8ff24!important;background:linea
     <h1 id="hey"></h1>
     <div id="who" hidden></div>
     <div id="s1"><label class="cap2">Username<input id="lid" autocomplete="username" autocapitalize="none" spellcheck="false"></label><button type="button" class="go" id="lnext">Next</button></div>
-    <div id="s2" hidden><div id="orbs"><i></i><i></i><i></i><i></i><i></i><i></i><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" aria-label="PIN, 4 to 6 digits"></div>
+    <div id="s2" hidden><div id="orbs"><i></i><i></i><i></i><i></i><i></i><i></i><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" aria-label="PIN"></div>
       <div id="pad"></div></div>
-    <div id="s3" hidden><div class="kg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><svg viewBox="0 0 48 24"><path fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M20 12h23M36 12v6M43 12v5"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="3.4"/></svg></div><p id="ktx"></p><label class="cap2">Key<input id="lkey" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label class="cap2">New PIN<input id="lnew" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><button class="go" id="lturn">Turn the key</button></div>
+    <div id="s3" hidden><div class="kg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><svg viewBox="0 0 48 24"><path fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M20 12h23M36 12v6M43 12v5"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="3.4"/></svg></div><p id="ktx"></p><label class="cap2">Key<input id="lkey" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label class="cap2">New PIN, 4 digits<input id="lnew" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label><button class="go" id="lturn">Turn the key</button></div>
     <button type="button" id="lfg">Forgot your PIN?</button>
     <button type="button" id="lback"></button>
     <p class="err" id="lerr" role="alert"></p>
@@ -689,8 +689,8 @@ function greet(n) { n = n.split('@')[0].split(/[.\s]+/)[0]; $('hey').textContent
 function pickMe(p) { $('lid').value = p.i; $('hey').textContent = $('hey').textContent.split(',')[0] + ', ' + p.n; $('lerr').textContent = ''; step(2); }
 var touch = matchMedia('(pointer:coarse)').matches;
 function step(k) {
-  $('who').hidden = k !== 0; $('s1').hidden = k !== 1; $('s2').hidden = k !== 2; $('s3').hidden = k !== 3; $('lfg').hidden = k !== 1 && k !== 2; $('lback').hidden = k === 0 || k === 1 && !(S.folk || []).length; $('lback').textContent = k === 2 ? 'Not you? Change login' : 'Back'; orbs();
-  if (!touch && k) (k === 1 ? $('lid') : k === 3 ? $('lkey') : $('lpin')).focus({ preventScroll: true });
+  $('who').hidden = k !== 0; $('s1').hidden = k !== 1; $('s2').hidden = k !== 2; $('s3').hidden = k !== 3; if (k !== 3) S.first = ''; $('lkey').parentNode.hidden = !!S.first; $('lfg').hidden = k !== 1 && k !== 2; $('lback').hidden = k === 0 || k === 1 && !(S.folk || []).length; $('lback').textContent = k === 2 ? 'Not you? Change login' : 'Back'; orbs();
+  if (!touch && k) (k === 1 ? $('lid') : k === 3 && !S.first ? $('lkey') : k === 3 ? $('lnew') : $('lpin')).focus({ preventScroll: true });
 }
 function orbs() {
   var c = $('lpin').value.length; [].forEach.call($('orbs').querySelectorAll('i'), function (e, i) { e.className = i < c ? 'on' : i >= Math.max(4, Math.min(6, c + (c >= 4 ? 1 : 0))) ? 'off' : ''; });
@@ -719,7 +719,8 @@ $('lfg').onclick = function () {
 $('lnew').oninput = function () { this.value = this.value.replace(/\D/g, ''); };
 function turnKey() {
   var id = $('lid').value.trim(), k = $('lkey').value.trim(), p = $('lnew').value; if ($('lturn').disabled) return;
-  if (!k) { nope('Type the key from the sheet.'); return; } if (p.length < 4) { nope('A PIN has 4 to 6 digits.'); return; }
+  if (!k && !S.first) { nope('Type the key from the sheet.'); return; } if (p.length !== 4) { nope('A PIN has 4 digits.'); return; }
+  if (S.first) { signIn(id, S.first, p); return; }
   $('lturn').disabled = true; $('lerr').textContent = '';
   call('apiKeyUse', [id, k, p], function (r) {
     $('lturn').disabled = false; if (!r.ok) { nope(r.error); return; }
@@ -740,12 +741,22 @@ $('lform').onsubmit = function (e) {
   if (!$('s3').hidden) { turnKey(); return; }
   if (!$('s1').hidden) { $('lnext').click(); return; } if ($('s2').hidden) return;
   var id = $('lid').value.trim(), pin = $('lpin').value.trim();
-  if (pin.length < 4) { nope('Your PIN has 4 to 6 digits.'); return; }
+  if (pin.length < 4) { nope('Your PIN has 4 digits.'); return; }
+  signIn(id, pin, '');
+};
+/* The first sign-in with a starting PIN: the server lets nobody in until they have chosen their own */
+function firstPin(pin) {
+  S.first = pin; $('lpin').value = $('lkey').value = $('lnew').value = ''; $('hey').textContent = 'Choose your own PIN';
+  $('ktx').textContent = 'This is your first sign-in. Change the starting PIN to one that only you know.'; $('lturn').textContent = 'Save and open'; step(3);
+}
+function signIn(id, pin, own) {
   if ($('lbtn').disabled) return;
-  $('lbtn').disabled = true; $('login').classList.add('busy'); $('lerr').textContent = '';
-  call('apiLogin', [id, pin, S.link || ''], function (r) {
-    $('lbtn').disabled = false; $('login').classList.remove('busy');
-    if (!r.ok) { $('lpin').value = ''; orbs(); nope(r.error); return; }
+  $('lbtn').disabled = $('lturn').disabled = true; $('login').classList.add('busy'); $('lerr').textContent = '';
+  call('apiLogin', [id, pin, S.link || '', own], function (r) {
+    $('lbtn').disabled = $('lturn').disabled = false; $('login').classList.remove('busy');
+    if (!r.ok) { $('lpin').value = $('lnew').value = ''; orbs(); nope(r.error); return; }
+    if (r.data.change) { firstPin(pin); return; }
+    S.first = ''; $('lnew').value = '';
     S.token = r.data.token; $('lpin').value = ''; keep(KEY, S.token); touched = Date.now();
     S.user = r.data.user;
     if (S.user.level === 'top') { keep('ats_id', null); keep('ats_nm', null); }   // a device never remembers that Ghost was here
@@ -759,7 +770,7 @@ $('lform').onsubmit = function (e) {
     });
     call('apiSeen', [S.token], function () {}, true);
   });
-};
+}
 function open_() { $('login').hidden = true; $('app').hidden = false; $('side').hidden = false; hqShow(); tellUp(); }
 /* Every 15 minutes an open team page lets the sheets of the people above catch up, in the background */
 function tellUp() { if (!S.user || lvl() === 'head' || Date.now() - (S.told || 0) < 900000) return; S.told = Date.now(); setTimeout(function () { if (S.token && S.user && lvl() !== 'head') call('apiTell', [S.token], function () {}, true); }, 8000); }
@@ -2217,7 +2228,7 @@ PG.look = function () {
 PG.me = function () {
   var nm = S.user.rm || S.user.id;
   return '<section class="g' + (isAdm() ? '' : ' play') + '" style="max-width:520px">' + (isAdm() ? '' : drift(4)) + '<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center"><span style="--z:104px">' + ava(nm) + '</span><div><h1>' + esc(nm) + '</h1><p class="mut" style="margin:4px 0 12px">Your photo shows on the podium, the wall and when you book.</p><div class="bar">' + (S.peek ? '' : photoBtn('', nm)) + '</div></div></div></section>' +
-    '<section class="g' + (isAdm() ? '' : ' play') + '" id="mine" style="max-width:520px">' + (isAdm() ? '' : '<div style="display:grid;justify-items:center;text-align:center">' + pal(60) + '<p class="mut" style="margin:6px 0 14px">Go on, I am not looking.</p></div>') + '<h2>Change your PIN</h2><form class="u" id="pinf" style="grid-template-columns:1fr"><label>Current PIN<input id="p0" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label><label>New PIN, ' + (lvl() === 'top' ? '6' : '4 to 6') + ' digits<input id="p1" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><button class="go">Save PIN</button><p id="pm" class="err" role="status"></p></form></section>';
+    '<section class="g' + (isAdm() ? '' : ' play') + '" id="mine" style="max-width:520px">' + (isAdm() ? '' : '<div style="display:grid;justify-items:center;text-align:center">' + pal(60) + '<p class="mut" style="margin:6px 0 14px">Go on, I am not looking.</p></div>') + '<h2>Change your PIN</h2><form class="u" id="pinf" style="grid-template-columns:1fr"><label>Current PIN<input id="p0" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label><label>New PIN, 4 digits<input id="p1" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label><button class="go">Save PIN</button><p id="pm" class="err" role="status"></p></form></section>';
 };
 /* ---------- levels. What a level works as: top (Zavro), head (MD, BH, UH), manager (GM, DGM, AGM), rm (Senior RM, RM) ---------- */
 function can(f) { return S.peek || !S.user || !S.user.can || S.user.can[f] !== 0; }   // looks only; the server checks every request
@@ -2289,7 +2300,7 @@ function zForm(e) {
   return '<section class="g"><h2>' + (e.key ? 'Edit ' + esc(e.id) : 'Add an employee') + '</h2><form class="u" id="uf"><label>Name<input id="uid" maxlength="60" value="' + esc(e.id) + '"></label>' +
     (top ? '' : '<label>Level<select id="uro">' + A.levels.filter(function (l) { return l.kind !== 'top'; }).map(function (l) { return '<option' + (l.n === e.title ? ' selected' : '') + '>' + esc(l.n) + '</option>'; }).join('') + '</select></label><label>Reports to<span id="uups">' + zUps(e.title, e.up) + '</span></label><label id="urms"' + (k === 'rm' ? '' : ' hidden') + '>Name in the ATS numbers (empty if the same)<input id="urm" maxlength="60" list="urml" value="' + esc(e.rm && e.rm !== e.id ? e.rm : '') + '"><datalist id="urml">' + A.rms.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>') +
     (top ? '' : '<label id="ucos"' + (e.up ? ' hidden' : '') + '>Company<input id="uco" maxlength="40" list="ucol" value="' + esc(e.company || 'Zavro') + '"><datalist id="ucol">' + zCos().map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>') +
-    '<label>' + (e.key ? 'New PIN (leave empty to keep)' : 'PIN, 4 to 6 digits') + '<input id="upi" inputmode="numeric" maxlength="6" autocomplete="off"></label>' + (top ? '' : '<label class="chk"><input type="checkbox" id="uac"' + (e.active ? ' checked' : '') + '>Can sign in</label>') +
+    '<label>' + (e.key ? 'New PIN (leave empty to keep)' : 'PIN (leave empty for the starting PIN)') + '<input id="upi" inputmode="numeric" maxlength="4" autocomplete="off"></label>' + (top ? '' : '<label class="chk"><input type="checkbox" id="uac"' + (e.active ? ' checked' : '') + '>Can sign in</label>') +
     '<div class="bar"><button class="go">Save</button><button type="button" id="ucx">Cancel</button></div></form>' + (e.key ? '<div class="bar" style="margin-top:16px"><span style="--z:64px">' + ava(e.rm || e.id) + '</span>' + photoBtn(e.key, e.rm || e.id) + '</div>' : '') + '<p class="err" id="um" role="alert"></p></section>';
 }
 function zLevelForm() {
