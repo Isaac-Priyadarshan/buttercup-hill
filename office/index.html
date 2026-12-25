@@ -2304,7 +2304,7 @@ var GH = {};
 function ghGo() {
   var on = !!S.user && boss(); if (!on) { ghEnd(); return; } if (GH.c) return;
   var c = GH.c = document.createElement('canvas'); c.id = 'ghq'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c);
-  import(window.OFFICE_JS || 'https://isaac-priyadarshan.github.io/zavro/office.js').catch(function () { return import('https://isaac-priyadarshan.github.io/buttercup-hill/office.js'); }).then(function (m) {
+  import(window.OFFICE_JS || 'https://isaac-priyadarshan.github.io/zavro/office.js').catch(function () { return import('../office.js'); }).then(function (m) {
     if (GH.c !== c) return; var sm = innerWidth < 820, R = m.createScene(c, { small: sm }), t0 = performance.now(), size = function () { R.resize(innerWidth, c.clientHeight || innerHeight, Math.min(devicePixelRatio || 1, sm ? 1.5 : 1.6)); };
     GH.R = R; GH.size = size; size(); addEventListener('resize', size); R.setHour(hqHour()); R.go('home', 0); R.settle(); ghCity(); document.body.classList.add('ghon');
     (function fr(t) { if (GH.R !== R) return; if (!calm) requestAnimationFrame(fr); if (document.hidden) return; var s = Math.min(.05, (t - t0) / 1000) || .016, h = $('ghero'); t0 = t; R.soft(h ? h.getBoundingClientRect().bottom : 0, .45); R.frame(s); })(t0);
