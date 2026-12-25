@@ -248,3 +248,12 @@ function admin_(q) {
     return view(show && { show: show })
   })
 }
+
+/* Forgot Ghost's password? Run this from the editor (only the owner can). A one-time password appears in "Start here" and Ghost picks a new one at sign-in. */
+function resetGhost() {
+  locked_(() => {
+    const all = users_(), id = Object.keys(all).find(i => all[i].role === 'master'), pw = once_(), s = tab_(T_START); if (!id) throw new Error('No Ghost account.');
+    setPw_(all[id], pw, 1); all[id].locks = 0; saveU_(id, all[id]);
+    s.getRange(5, 1, 1, 2).setNumberFormat('@').setValues([['Ghost', pw]]); log_('Zavro Haven', 'Sign-in', 'Reset a password', 'Ghost, from the script')
+  })
+}
