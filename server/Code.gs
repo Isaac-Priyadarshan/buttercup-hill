@@ -41,6 +41,8 @@ const WORDS = 'amber basil birch cedar clover coral dawn ember fern fig harbor h
 function once_() { const h = rand_() + rand_(), n = i => parseInt(h.slice(i * 8, i * 8 + 8), 16); return [WORDS[n(0) % WORDS.length], WORDS[n(1) % WORDS.length], WORDS[n(2) % WORDS.length], 1000 + n(3) % 9000].join('-') }
 /* every new or reset account starts with this, and has to choose its own at the first sign-in before anything opens */
 const FIRST = '0000';
+/* what nobody may choose: under 4 characters, the first password itself, or their own name */
+const weak_ = (pw, name) => pw.length < 4 || pw === FIRST || pw.toLowerCase() === name.toLowerCase();
 const setPw_ = (u, pw, must) => { u.salt = rand_(); u.hash = hash_(pw, u.salt); u.must = must ? 1 : 0; u.ep = (u.ep || 0) + 1; u.fails = 0; u.until = 0 };
 const clean_ = s => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
 function login_(q) {
@@ -67,7 +69,7 @@ const me_ = (id, u) => ({ id: id, name: u.name, role: u.role, home: u.home || ''
 const open_ = () => { const d = readP_('door', {}); return !!d.on && (!d.until || d.until > Date.now()) };
 function door_(q) { const f = q.c ? byCode_(q.c) : ''; return { ok: 1, open: open_() && (!q.c || f) ? 1 : 0, fam: f ? fams_()[f].name : '', gone: q.c && !f ? 1 : 0 } }
 function join_(q) {
-  if (!open_()) stop_('closed'); const n = clean_(q.n), pw = String(q.p || ''), want = q.c ? byCode_(q.c) : ''; if (q.c && !want) stop_('gonelink'); if (n.length < 2) stop_('bad'); if (HELD.test(n)) stop_('taken'); if (pw.length < 8 || pw.toLowerCase() === n.toLowerCase()) stop_('short');
+  if (!open_()) stop_('closed'); const n = clean_(q.n), pw = String(q.p || ''), want = q.c ? byCode_(q.c) : ''; if (q.c && !want) stop_('gonelink'); if (n.length < 2) stop_('bad'); if (HELD.test(n)) stop_('taken'); if (weak_(pw, n)) stop_('short');
   return locked_(() => {
     const all = users_(), ids = Object.keys(all); if (ids.some(i => called_(all[i], n))) stop_('taken'); if (ids.length >= 60 || ids.filter(i => all[i].role === 'waiting').length >= 20) stop_('full');
     const id = 'p' + rand_().slice(0, 10), u = { name: n, role: 'waiting', home: '', money: 1, note: want ? fams_()[want].name : clean_(q.f), want: want || '' }; setPw_(u, pw, 0); saveU_(id, u); log_(n, 'Sign-in', 'Asked to join', u.note); index_(); return { ok: 1, name: n }
@@ -80,7 +82,7 @@ function session_(q, okMust) {
 }
 function logout_(q) { if (q.t) props_().deleteProperty('s:' + sha_(q.t)); return { ok: 1 } }
 function password_(q) {
-  const s = session_(q, true), pw = String(q.p || ''); if (pw.length < 8) stop_('short'); if (pw.toLowerCase() === s.u.name.toLowerCase()) stop_('short');
+  const s = session_(q, true), pw = String(q.p || ''); if (weak_(pw, s.u.name)) stop_('short');
   return locked_(() => {
     const all = users_(), u = all[s.id]; if (!same_(hash_(q.old || '', u.salt), u.hash)) { u.fails = (u.fails || 0) + 1; if (u.fails >= TRIES) { u.ep++; u.fails = 0 } saveU_(s.id, u); stop_('wrong') }
     if (same_(hash_(pw, u.salt), u.hash)) stop_('same');
@@ -356,7 +358,7 @@ function forgot_(q) {
   })
 }
 function unlock_(q) {
-  const pw = String(q.p || ''); if (pw.length < 8 || pw.toLowerCase() === clean_(q.n).toLowerCase()) stop_('short');
+  const pw = String(q.p || ''); if (weak_(pw, clean_(q.n))) stop_('short');
   return locked_(() => {
     const all = users_(), id = whoIs_(all, q.n), u = id && all[id], B = keyBook_(), k = u && !u.off && B.k[id]; if (!k || k.x < Date.now()) { Utilities.sleep(400); stop_('nokey') }
     const mark = w => keySheet_(R => R.map(x => { if (x[1] === k.u && isKey_(x[2])) x[2] = w; return x }));
