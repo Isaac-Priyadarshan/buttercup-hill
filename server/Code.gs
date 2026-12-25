@@ -290,7 +290,7 @@ function people_(f) {
   who.forEach((h, i) => { if (!at[h]) { at[h] = b.insertSheet(want[h], i); ids[h] = at[h].getSheetId(); at[h].setColumnWidth(4, 320) } });
   F[f].tabs = ids; saveP_('fams', F);
   /* a live view of Data: the person's own rows and those for both, newest first */
-  who.forEach(h => { const s = at[h], n = '"' + seats[h].replace(/"/g, '""') + '"'; s.getRange(1, 1, 1, 10).setValues([H_ROWS.slice(0, 10)]).setFontWeight('bold'); s.setFrozenRows(1); s.getRange(2, 1).setFormula('=IFERROR(SORT(FILTER(Data!A2:J, ((Data!G2:G=' + n + ')+(Data!H2:H=' + n + ')+(Data!H2:H="Both"))*(Data!I2:I<>"Removed")), 2, FALSE), "Nothing yet")'); s.getRange(2, 2, s.getMaxRows() - 1, 1).setNumberFormat('d mmm yyyy') });
+  who.forEach(h => { const s = at[h], n = '"' + seats[h].replace(/"/g, '""') + '"'; s.getRange(1, 1, 1, 10).setValues([H_ROWS.slice(0, 10)]).setFontWeight('bold'); s.setFrozenRows(1); s.getRange(2, 1).setFormula('=IFERROR(SORT(FILTER(Data!A2:J, ((Data!G2:G=' + n + ')+(Data!H2:H=' + n + ')+(Data!H2:H="Both"))*(Data!I2:I<>"Removed")), 2, FALSE), "Nothing yet")'); s.getRange(2, 2, s.getMaxRows() - 1, 1).setNumberFormat('d mmm yyyy'); s.getRange(2, 3, s.getMaxRows() - 1, 1).setNumberFormat('h:mm am/pm') });
   const m = famLoad_(b); famSave_(b, m, Object.keys(m), '', '', seats, 1)
 }
 /* the master sheet's lists: every family with a link to its sheet, and every person with a link to their tab. Never breaks the action that called it */
