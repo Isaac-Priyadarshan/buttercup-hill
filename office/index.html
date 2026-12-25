@@ -2150,8 +2150,18 @@ PG.pipe = function () {
       lines(s, w, b.pipe.map(function (x) { return x.d; }), [{ v: b.pipe.map(function (x) { return x.f; }), c: 'var(--a)', w: 3.5, fill: 1 }, { v: b.pipe.map(function (x) { return x.q; }), c: 'var(--good)', w: 3 }], 220);
     }) + '</div><div class="g"><h2>Best time to call</h2><p class="mut">Calls picked up out of every 100 dials, last 3 weeks</p>' + ok.map(function (x) {
       var p = x.ok / x.dials; return '<div class="hb" style="grid-template-columns:100px minmax(0,1fr) auto"><span>' + x.slot + '</span><div class="tr"><i style="width:' + p / (top || 1) * 100 + '%;--k:' + (p === top ? 'var(--good)' : 'var(--b)') + '"></i></div><b class="num">' + Math.round(p * 100) + ' <span class="mut">of 100</span></b></div>';
-    }).join('') + '</div></section>';
+    }).join('') + '</div></section>' + pipeMore(b);
 };
+// What is due next, and who picks up. Both come from the team's own sheet.
+function pipeMore(b) {
+  var D = b.due || [], I = b.inc || [], C = [['late', 'Late', 'var(--bad)'], ['now', 'Today', 'var(--warn)'], ['week', 'Next 7 days', 'var(--a)'], ['later', 'Later', 'var(--b)'], ['none', 'No date', 'rgb(var(--w)/.25)']], hi = Math.max.apply(null, D.map(function (x) { return x.all; }).concat(1));
+  return '<section class="two" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))"><div class="g"><h2>Upcoming schedule</h2><p class="mut">Follow-ups and qualified customers, by their next date in ATS</p>' + (D.map(function (x) {
+      return '<div class="hb"><span>' + esc(first(x.rm)) + '</span><div style="width:' + x.all / hi * 100 + '%"><div class="tr" style="height:22px;border-radius:8px">' + C.map(function (c) { return x[c[0]] ? '<i title="' + c[1] + ': ' + x[c[0]] + '" style="width:' + x[c[0]] / x.all * 100 + '%;--k:' + c[2] + '"></i>' : ''; }).join('') + '</div></div><b class="num">' + n(x.all) + '</b></div>';
+    }).join('') || '<p class="mut">Nothing is scheduled.</p>') + '<div class="lg">' + C.map(function (c) { return '<span><span class="key" style="--k:' + c[2] + '"></span>' + c[1] + ' ' + n(D.reduce(function (s, x) { return s + x[c[0]]; }, 0)) + '</span>'; }).join('') + '</div></div>' +
+    '<div class="g"><h2>Incoming calls</h2><p class="mut">Customers who called back. ' + esc(b.label || '') + '</p>' + (I.map(function (x) {
+      var t = x.ok + x.miss; return '<div class="hb"><span>' + esc(first(x.rm)) + '</span><div class="tr"><i style="width:' + (t ? x.ok / t * 100 : 0) + '%;--k:var(--good)"></i></div><b class="num">' + n(x.ok) + ' <span class="mut">answered</span> <span class="' + (x.miss ? 'dn' : 'mut') + '">' + n(x.miss) + ' missed</span></b></div>';
+    }).join('') || '<p class="mut">No incoming calls recorded for this period yet.</p>') + '</div></section>';
+}
 PG.grow = function () {
   var b = S.b, H = b.hire, O = b.out, C = b.com, say = function (t, d) { return '<p class="big num" style="font-size:44px;margin-top:6px">' + n(t) + '</p><p class="mut">' + d + '</p>'; };
   return '<section class="kp" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))"><div class="g"><h2>Hiring</h2>' + say(H.n, 'candidates on the list') + hb([['Contacted', H.called], ['Interview noted', H.iv], ['Joining date set', H.joined]], 'var(--a)') + '</div><div class="g"><h2>Out data</h2>' + say(O.n, O.called ? n(O.called) + ' called so far' : 'contacts, none called yet') + hb([['Called', O.called], ['Not called', O.n - O.called]], 'var(--b)') + '</div><div class="g"><h2>Communities</h2>' + say(C.n, C.active ? C.active + ' with a vendor status' : 'listed, no vendor status yet') + hb(C.msr, 'var(--c)') + '</div></section>' +
