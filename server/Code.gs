@@ -11,7 +11,7 @@ const MONEY = /^(wealth|money-|review-)/;
 function doGet() { ensure_(); return out_({ ok: 1, name: 'Zavro Haven' }) }
 function doPost(e) {
   let r;
-  try { const q = JSON.parse(e.postData.contents); ensure_(); const f = { login: login_, sync: sync_, password: password_, logout: logout_, admin: admin_, door: door_, join: join_, profile: profile_, pics: pics_ }[q.a]; r = f ? f(q) : { err: 'unknown' } }
+  try { const q = JSON.parse(e.postData.contents); ensure_(); const f = { login: login_, sync: sync_, password: password_, logout: logout_, admin: admin_, door: door_, join: join_, profile: profile_, pics: pics_, forgot: forgot_, unlock: unlock_ }[q.a]; r = f ? f(q) : { err: 'unknown' } }
   catch (x) { r = x && x.say ? { err: x.say, msg: x.msg } : { err: 'server' }; if (!(x && x.say)) console.error(x && x.stack || x) }
   return out_(r)
 }
@@ -255,5 +255,35 @@ function resetGhost() {
     const all = users_(), id = Object.keys(all).find(i => all[i].role === 'master'), pw = once_(), s = tab_(T_START); if (!id) throw new Error('No Ghost account.');
     setPw_(all[id], pw, 1); all[id].locks = 0; saveU_(id, all[id]);
     s.getRange(5, 1, 1, 2).setNumberFormat('@').setValues([['Ghost', pw]]); log_('Zavro Haven', 'Sign-in', 'Reset a password', 'Ghost, from the script')
+  })
+}
+
+/* ---------- forgot the password: a one-time key appears in the tab Keys of this sheet, which only its owner can open.
+   The old password works until the key is used, so asking for somebody else changes nothing for them. ---------- */
+const T_KEYS = 'Keys', keyBook_ = () => readP_('keys', { t: [], k: {} });
+function keySheet_(change) {
+  const s = tab_(T_KEYS), first = !s.getLastRow(); if (first) { s.getRange(1, 1, 1, 4).setValues([['When', 'Name', 'Key', 'Good until']]).setFontWeight('bold'); s.setFrozenRows(1); s.setColumnWidth(3, 260) }
+  const n = s.getLastRow() - 1, R = change(n > 0 ? s.getRange(2, 1, n, 4).getValues().map(r => r.map(String)) : []).slice(0, 40);
+  if (n > R.length) s.getRange(2 + R.length, 1, n - R.length, 4).clearContent(); if (R.length) s.getRange(2, 1, R.length, 4).setNumberFormat('@').setValues(R)
+}
+const keyAt_ = t => Utilities.formatDate(new Date(t), 'Asia/Kolkata', 'dd MMM, h:mm a'), isKey_ = x => /-\d{4}$/.test(x);
+const whoIs_ = (all, n) => { n = clean_(n).toLowerCase().replace(/^ghost\.zavro$/, 'ghost'); return Object.keys(all).find(i => called_(all[i], n)) };
+function forgot_(q) {
+  return locked_(() => {
+    const now = Date.now(), all = users_(), id = whoIs_(all, q.n), u = id && all[id], B = keyBook_(), top = u && u.role === 'master', gone = []; B.t = B.t.filter(x => x > now - 36e5);
+    if (!u || u.off || u.role === 'waiting' || (B.k[id] && B.k[id].at > now - 6e4) || (!top && B.t.length >= 12)) { Utilities.sleep(1200 + Math.floor(Math.random() * 900)); return { ok: 1 } }
+    Object.keys(B.k).forEach(i => { if (B.k[i].x < now) { gone.push(B.k[i].u); delete B.k[i] } });
+    const key = once_(), s = rand_(); B.k[id] = { s: s, h: hash_(key, s), x: now + 18e5, at: now, n: 0, u: u.name }; if (!top) B.t.push(now);
+    keySheet_(R => [[keyAt_(now), u.name, key, keyAt_(now + 18e5)]].concat(R.map(x => { if (isKey_(x[2]) && (x[1] === u.name || gone.indexOf(x[1]) >= 0)) x[2] = x[1] === u.name ? 'Replaced' : 'Too old'; return x })));
+    saveP_('keys', B); return { ok: 1 }
+  })
+}
+function unlock_(q) {
+  const pw = String(q.p || ''); if (pw.length < 8 || pw.toLowerCase() === clean_(q.n).toLowerCase()) stop_('short');
+  return locked_(() => {
+    const all = users_(), id = whoIs_(all, q.n), u = id && all[id], B = keyBook_(), k = u && !u.off && B.k[id]; if (!k || k.x < Date.now()) { Utilities.sleep(400); stop_('nokey') }
+    const mark = w => keySheet_(R => R.map(x => { if (x[1] === k.u && isKey_(x[2])) x[2] = w; return x }));
+    if (!same_(hash_(String(q.k || '').trim().toLowerCase().replace(/[\s-]+/g, '-'), k.s), k.h)) { k.n++; if (k.n >= 5) { delete B.k[id]; mark('Too many wrong tries') } saveP_('keys', B); stop_('nokey') }
+    delete B.k[id]; saveP_('keys', B); setPw_(u, pw, 0); u.locks = 0; saveU_(id, u); mark('Used'); forget_(u.name); log_(u.name, 'Sign-in', 'Chose a new password with a key', ''); return { ok: 1 }
   })
 }
