@@ -1,8 +1,11 @@
 /* Zavro Haven: sign-in, storage and history, kept in Google Sheets.
-   The master sheet (the one this script is attached to) holds accounts, all history and private pages. Every family has a sheet of its own.
+   The master sheet (the one this script is attached to) holds accounts, all history and private pages. Every family has a sheet of its own:
+   one tab, Data, with one row for every plan, money entry and home item. The site reads and saves those rows, and each person's tab is a live view of them.
    Passwords are never stored, only a salted hash of each. Everything the page shows goes through a signed-in session. */
 const ROUNDS = 400, DAYS = 60, TRIES = 5, CELL = 45000, T_DATA = 'App data', T_START = 'Start here', T_HIST = 'History', T_PICS = 'Photos';
-const H_DATA = ['Page', 'Version', 'Saved', 'By', 'Contents (kept by the app, please don’t edit)'], H_MONEY = ['Date', 'Type', 'Amount (₹)', 'Category', 'Note', 'Who', 'For', 'Account', 'To account'];
+const H_DATA = ['Page', 'Version', 'Saved', 'By', 'Contents (kept by the app, please don’t edit)'];
+/* the one common shape for everything a family saves. Key and Raw are the site's own copy; the columns before them are for reading */
+const T_ROWS = 'Data', H_ROWS = ['Kind', 'Date', 'Time', 'What', 'Amount (₹)', 'Category', 'Who', 'For', 'State', 'More', 'Updated', 'By', 'Version', 'Key', 'Raw (kept by the site, please don’t edit)'], K_COL = 14;
 const DOC = /^(home|members|pulse|wealth|plan-rep|plan-\d{4}-\d\d|money-\d{4}-\d\d|review-\d{4}-\d\d|me\/(meta|day-\d{4}-\d\d-\d\d))$/;
 /* names nobody can take, so that no one can pretend to run the place */
 const HELD = /^(ghost|ghost\.zavro|admin|administrator|zavro|zavro haven|support)$/i;
@@ -138,8 +141,8 @@ function tab_(n, b) { b = b || book_(); return b.getSheetByName(n) || b.insertSh
 /* a new family: its own sheet, its own link */
 function makeFam_(id, name) {
   const F = fams_(), b = SpreadsheetApp.create('___Zavro Haven ' + name), first = b.getSheets()[0]; F[id] = { name: name, code: code_(), sheet: b.getId() }; books_[id] = b;
-  first.setName('Money'); put_(b, 'Money', H_MONEY, []); const h = tab_(T_HIST, b); h.getRange(1, 1, 1, 5).setValues([['When', 'Who', 'Where', 'What', 'Details']]).setFontWeight('bold'); h.setFrozenRows(1);
-  const d = tab_(T_DATA, b); d.getRange(1, 1, 1, 5).setValues([H_DATA]); d.hideSheet(); saveP_('fams', F); return id
+  first.setName(T_ROWS); put_(b, T_ROWS, H_ROWS, []); first.getRange(1, K_COL, first.getMaxRows(), 2).setNumberFormat('@'); first.setColumnWidth(4, 320); const h = tab_(T_HIST, b); h.getRange(1, 1, 1, 5).setValues([['When', 'Who', 'Where', 'What', 'Details']]).setFontWeight('bold'); h.setFrozenRows(1);
+  saveP_('fams', F); return id
 }
 function forget_(name) { const s = tab_(T_START), n = Math.max(1, s.getLastRow() - 4), v = s.getRange(5, 1, n, 2).getValues(); v.forEach((r, i) => { if (String(r[0]).toLowerCase() === name.toLowerCase()) s.getRange(5 + i, 2).setValue('Password chosen') }) }
 
@@ -159,25 +162,25 @@ const last_ = (s, f) => Math.max(readP_('rev:' + f, 1), readP_('rev:u:' + s.id, 
 function sync_(q) {
   const s = session_(q);
   /* the admin can look at any family's shared pages, and change nothing */
-  if (s.u.role === 'master') { const f = q.view; if (!f || !fams_()[f]) return { ok: 1, rev: 1, docs: {}, you: me_(s.id, s.u) }; const rev = readP_('rev:' + f, 1), since = +q.since || 0, o = {}; if (since < rev) { const m = load_(famBook_(f)); Object.keys(m).forEach(k => { if (m[k].rev > since) o[k] = m[k].v }) } return { ok: 1, rev: rev, docs: o, you: Object.assign(me_(s.id, s.u), { see: { id: f, name: fams_()[f].name, who: seats_(f), pics: faces_(f) } }) } }
+  if (s.u.role === 'master') { const f = q.view; if (!f || !fams_()[f]) return { ok: 1, rev: 1, docs: {}, you: me_(s.id, s.u) }; const rev = readP_('rev:' + f, 1), since = +q.since || 0, o = {}; if (since < rev) { const m = famLoad_(famBook_(f)); Object.keys(m).forEach(k => { if (m[k].rev > since) o[k] = m[k].v }) } return { ok: 1, rev: rev, docs: o, you: Object.assign(me_(s.id, s.u), { see: { id: f, name: fams_()[f].name, who: seats_(f), pics: faces_(f) } }) } }
   const f = s.u.fam; if (['member', 'viewer'].indexOf(s.u.role) < 0 || !fams_()[f]) return { ok: 1, rev: 1, docs: {}, you: me_(s.id, s.u) };
   /* moved to another family since this page last asked: start clean, and never carry changes across */
   const moved = q.f && q.f !== f, p = !moved && obj_(q.p) ? q.p : {}, docs = Object.keys(p), since = moved ? 0 : +q.since || 0;
   if (docs.length) {
     docs.forEach(d => { if (!DOC.test(d) || !obj_(p[d])) stop_('bad'); if (s.u.role !== 'member' || !can_(s, d)) stop_('readonly') });
     const got = locked_(() => {
-      const B = famBook_(f), mine = docs.filter(d => d.indexOf('me/') === 0), ours = docs.filter(d => d.indexOf('me/') !== 0), S = load_(B), P = load_(), v = readP_('rev', 1) + 1, hist = [];
-      ours.forEach(d => { const old = S[d] ? S[d].v : {}; tell_(d, p[d], old).forEach(x => hist.push(x)); store_(B, S, d, merge_(old, p[d]), v, s.u.name) });
+      const B = famBook_(f), mine = docs.filter(d => d.indexOf('me/') === 0), ours = docs.filter(d => d.indexOf('me/') !== 0), S = famLoad_(B), P = load_(), v = readP_('rev', 1) + 1, hist = [];
+      ours.forEach(d => { const old = S[d] ? S[d].v : {}; tell_(d, p[d], old).forEach(x => hist.push(x)); S[d] = Object.assign(S[d] || { at: {} }, { rev: v, v: merge_(old, p[d]) }) }); famSave_(B, S, ours, v, s.u.name, seats_(f));
       mine.forEach(d => { const k = 'u:' + s.id + '/' + d.slice(3); store_(book_(), P, k, merge_(P[k] ? P[k].v : {}, p[d]), v, s.u.name) });
       saveP_('rev', v); if (ours.length) saveP_('rev:' + f, v); if (mine.length) saveP_('rev:u:' + s.id, v);
       if (hist.length) { const now = new Date(); rows_(B, hist.map(x => [now, s.u.name].concat(x))); rows_(book_(), hist.map(x => [now, s.u.name, fams_()[f].name].concat(x))) }
-      try { sheets_(B, S, seats_(f), ours); if (ours.some(d => d === 'home' || /^(plan|money)-/.test(d))) people_(f, S) } catch (x) { console.error(x && x.stack || x) }
+      try { if (ours.some(d => /^plan-/.test(d) || d === 'home')) soon_(B, S, Object.assign({ both: 'Both' }, seats_(f))) } catch (x) { console.error(x && x.stack || x) }
       return { S: S, P: P, v: v }
     });
     return pack_(s, got.S, got.P, since, got.v)
   }
   const rev = last_(s, f); if (since >= rev) return { ok: 1, rev: since, docs: {}, you: me_(s.id, s.u) };
-  return pack_(s, load_(famBook_(f)), load_(), since, rev)
+  return pack_(s, famLoad_(famBook_(f)), load_(), since, rev)
 }
 function pack_(s, S, P, since, rev) { const o = {}, pre = 'u:' + s.id + '/'; Object.keys(S).forEach(k => { if (S[k].rev > since && can_(s, k)) o[k] = S[k].v }); Object.keys(P).forEach(k => { if (k.indexOf(pre) === 0 && P[k].rev > since) o['me/' + k.slice(pre.length)] = P[k].v }); return { ok: 1, rev: rev, docs: o, you: me_(s.id, s.u) } }
 
@@ -198,15 +201,73 @@ function tell_(doc, p, old) {
 
 /* ---------- tabs a person can read ---------- */
 const live_ = o => Object.keys(o || {}).filter(k => obj_(o[k]) && !o[k].del).map(k => Object.assign({ id: k }, o[k]));
-function put_(b, name, head, rows) { const s = typeof name === 'string' ? tab_(name, b) : name; s.clearContents(); room_(s, rows.length + 1); s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); s.setFrozenRows(1); if (rows.length) s.getRange(2, 1, rows.length, head.length).setValues(rows.map(r => r.map(x => typeof x === 'number' ? x : txt_(x)))) }
-function sheets_(b, m, seats, docs) {
-  const NAME = Object.assign({ both: 'Both', ours: 'Ours', out: 'Eating out' }, seats);
-  const W = (m.wealth || {}).v || {}, wal = i => ((W.wallets || {})[i] || {}).n || '', months = re => Object.keys(m).filter(k => re.test(k)).sort();
-  if (docs.some(d => /^money-/.test(d))) put_(b, 'Money', H_MONEY, months(/^money-/).flatMap(k => live_(m[k].v.e)).sort((a, b) => String(b.d).localeCompare(String(a.d))).map(e => [e.d, e.t === 'in' ? 'Received' : e.t === 'tr' ? 'Moved' : 'Spent', +e.a || 0, e.c, e.n, NAME[e.by] || '', NAME[e.f] || 'Ours', wal(e.w), wal(e.w2)]));
-  if (docs.indexOf('wealth') >= 0) { const r = []; live_(W.wallets).forEach(x => r.push(['Account', x.n, +x.open || 0, 'Opening balance'])); live_(W.assets).forEach(x => r.push(['Investment', x.n, +x.v || 0, 'Put in ₹' + (x.i || 0)])); live_(W.loans).forEach(x => r.push(['Loan', x.n, -(+x.o || 0), 'EMI ₹' + (x.emi || 0)])); live_(W.people).forEach(x => r.push([x.dir === 'lent' ? 'Lent' : 'Borrowed', x.n, (x.dir === 'lent' ? 1 : -1) * ((+x.a || 0) - (+x.s || 0)), x.due ? 'Due ' + x.due : ''])); live_(W.bills).forEach(x => r.push(['Bill', x.n, +x.a || 0, 'Next ' + x.d + ', ' + x.f])); live_(W.goals).forEach(x => r.push(['Goal', x.n || String(x.id).replace('dream-', 'Dream: '), +x.a || 0, 'Saved ₹' + (x.s2 || x.s || 0)])); Object.keys(W.hist || {}).sort().forEach(k => r.push(['Net worth', k, +W.hist[k] || 0, ''])); put_(b, 'Wealth', ['Kind', 'Name', 'Amount (₹)', 'More'], r) }
-  if (docs.some(d => /^plan-/.test(d))) put_(b, 'Plans', ['Date', 'Time', 'Plan', 'For', 'Repeats', 'Done', 'Special day'], months(/^plan-/).flatMap(k => live_(m[k].v.t)).sort((a, b) => String(a.d).localeCompare(String(b.d))).map(x => [x.d, x.at || '', x.x, NAME[x.who || 'both'], x.rep || '', x.ok ? 'Yes' : '', x.sp ? 'Yes' : '']));
-  if (docs.indexOf('home') >= 0) { const h = m.home.v; put_(b, 'Home', ['List', 'Item', 'Who', 'State'], live_(h.shop).map(x => ['Shopping', x.x, NAME[x.by] || '', x.ok ? 'Bought' : 'To buy']).concat(live_(h.chores).map(x => ['Chore', x.x, NAME[x.who] || '', x.last ? 'Last done ' + x.last : 'Not yet']), live_(h.docs).map(x => ['Paper', x.x, '', [x.w, x.d && 'renews ' + x.d].filter(Boolean).join(', ')]), Object.keys(h.meals || {}).sort().flatMap(d => Object.keys(h.meals[d]).filter(k => h.meals[d][k].x).map(k => ['Meal', h.meals[d][k].x, NAME[h.meals[d][k].by] || '', d + (k === 'l' ? ' lunch' : ' dinner')])), live_(h.notes).map(x => ['Note', x.x, NAME[x.by] || '', '']), live_(h.wish).map(x => ['Wish', x.x, NAME[x.who] || '', x.ok ? 'Done' : '']))) }
-  if (docs.some(d => /^plan-/.test(d) || d === 'home')) soon_(b, m, NAME)
+function put_(b, name, head, rows) { const s = tab_(name, b); s.clearContents(); room_(s, rows.length + 1); s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); s.setFrozenRows(1); if (rows.length) s.getRange(2, 1, rows.length, head.length).setValues(rows.map(r => r.map(x => typeof x === 'number' ? x : txt_(x)))) }
+/* a page such as plan-2026-12 is { t: { id: item } }. Each item is a row, keyed page/section/id; whatever is not an item is kept whole under page/section, or page */
+const enc_ = encodeURIComponent, dec_ = decodeURIComponent;
+function split_(doc, v) {
+  const o = {}, secs = Object.keys(v); if (!secs.length) o[doc] = {};
+  secs.forEach(sec => {
+    const x = v[sec], k = doc + '/' + enc_(sec); if (!obj_(x)) { o[k] = x; return }
+    const rest = {}, ids = Object.keys(x); let items = 0; ids.forEach(id => { if (obj_(x[id])) { o[k + '/' + enc_(id)] = x[id]; items++ } else rest[id] = x[id] });
+    if (!items || items < ids.length) o[k] = rest
+  });
+  return o
+}
+/* every page of a family, put back together from its rows. at: where each key sits, and what it holds */
+function famLoad_(b) {
+  const s = tab_(T_ROWS, b), n = s.getLastRow() - 1, m = {}, items = []; if (n < 1) return m;
+  s.getRange(2, K_COL - 1, n, Math.max(3, s.getLastColumn() - K_COL + 2)).getValues().forEach((r, i) => {
+    const key = String(r[1]); if (!key) return;
+    const raw = r.slice(2).join('').slice(1), [doc, sec, id] = key.split('/'), d = m[doc] || (m[doc] = { rev: 0, v: {}, at: {} }); d.rev = Math.max(d.rev, +r[0] || 0); d.at[key] = { row: i + 2, raw: raw };
+    if (id != null) items.push([d, dec_(sec), dec_(id), raw]); else if (sec != null) d.v[dec_(sec)] = JSON.parse(raw)
+  });
+  items.forEach(([d, sec, id, raw]) => { if (!obj_(d.v[sec])) d.v[sec] = {}; d.v[sec][id] = JSON.parse(raw) }); return m
+}
+/* writes only the rows that changed. all: every row again, after a new name changes what the reading columns say */
+function famSave_(b, m, docs, rev, who, seats, all) {
+  const s = tab_(T_ROWS, b), NAME = Object.assign({ both: 'Both', ours: 'Ours', out: 'Eating out' }, seats), wal = i => ((((m.wealth || {}).v || {}).wallets || {})[i] || {}).n || '', now = new Date(), put = [], gone = [];
+  docs.forEach(doc => {
+    const d = m[doc], want = split_(doc, d.v), keys = Object.keys(want); let fresh = 0;
+    keys.forEach(k => { const raw = JSON.stringify(want[k]), old = d.at[k]; if (old && old.raw === raw && !all) return; fresh++; put.push({ d: d, k: k, raw: raw, row: old && old.row, x: want[k] }) });
+    /* a page saved with nothing new still counts as saved */
+    if (!fresh && !all && keys.length) { const k = keys[0]; put.push({ d: d, k: k, raw: d.at[k].raw, row: d.at[k].row, x: want[k] }) }
+    Object.keys(d.at).forEach(k => { if (!(k in want)) { gone.push(d.at[k].row); delete d.at[k] } })
+  });
+  let next = s.getLastRow() + 1, w = K_COL + 1;
+  const lines = put.map(p => { const c = [], j = '~' + p.raw; for (let i = 0; i < j.length; i += CELL) c.push(j.slice(i, i + CELL)); if (c.length > 20) stop_('full'); w = Math.max(w, K_COL + c.length); return c });
+  if (!put.length && !gone.length) return; w = Math.max(w, s.getLastColumn()); if (s.getMaxColumns() < w) s.insertColumnsAfter(s.getMaxColumns(), w - s.getMaxColumns());
+  put.forEach((p, i) => { p.row = p.row || next++; const [doc, sec, id] = p.k.split('/'); p.line = face_(doc, sec && dec_(sec), id && dec_(id), p.x, NAME, wal).map(x => typeof x === 'number' ? x : txt_(x)).concat([all ? '' : now, all ? '' : txt_(who), rev, p.k], lines[i]); while (p.line.length < w) p.line.push('') });
+  room_(s, next - 1); put.sort((a, b) => a.row - b.row);
+  /* neighbouring rows go in one write */
+  for (let i = 0; i < put.length;) {
+    let j = i + 1; while (j < put.length && put[j].row === put[j - 1].row + 1) j++;
+    const part = put.slice(i, j), at = part[0].row; s.getRange(at, K_COL, part.length, w - K_COL + 1).setNumberFormat('@');
+    if (all) { s.getRange(at, 1, part.length, 10).setValues(part.map(p => p.line.slice(0, 10))) } else s.getRange(at, 1, part.length, w).setValues(part.map(p => p.line)); i = j
+  }
+  put.forEach(p => { p.d.at[p.k] = { row: p.row, raw: p.raw } }); gone.forEach(row => s.getRange(row, 1, 1, w).clearContent())
+}
+/* what a person reads in a row: kind, date, time, what, amount, category, who, for, state, more */
+function face_(doc, sec, id, x, NAME, wal) {
+  const o = obj_(x) ? x : {}, st = v => o.del ? 'Removed' : v, line = (kind, date, time, what, amt, cat, who, for_, state, more) => [kind, date || '', time || '', what || '', amt === '' ? '' : +amt || 0, cat || '', who || '', for_ || '', st(state || ''), more || ''], n = k => NAME[k] || '';
+  if (id != null && /^plan-\d/.test(doc) && sec === 't') return line('Plan', o.d, o.at, o.x, '', o.sp ? 'Special day' : '', '', NAME[o.who || 'both'], o.rep ? 'Repeats' : o.ok ? 'Done' : 'To do', o.rep);
+  if (id != null && /^money-/.test(doc) && sec === 'e') return line('Money', o.d, '', o.n || o.c, o.a, o.c, n(o.by), NAME[o.f] || 'Ours', o.t === 'in' ? 'Received' : o.t === 'tr' ? 'Moved' : 'Spent', [wal(o.w), wal(o.w2)].filter(Boolean).join(' to '));
+  if (id != null && doc === 'home') {
+    if (sec === 'shop') return line('Shopping', '', '', o.x, '', '', n(o.by), '', o.ok ? 'Bought' : 'To buy');
+    if (sec === 'chores') return line('Chore', o.last, '', o.x, '', '', n(o.who), '', o.last ? 'Last done' : 'Not yet');
+    if (sec === 'docs') return line('Paper', o.d, '', o.x, '', '', '', '', '', o.w);
+    if (sec === 'meals') return line('Meal', id, '', [['l', 'Lunch'], ['d', 'Dinner']].filter(k => (o[k[0]] || {}).x).map(k => k[1] + ': ' + o[k[0]].x).join(', '), '');
+    if (sec === 'notes') return line('Note', '', '', o.x, '', '', n(o.by));
+    if (sec === 'wish') return line('Wish', '', '', o.x, '', '', n(o.who), '', o.ok ? 'Done' : '')
+  }
+  if (id != null && doc === 'wealth') {
+    if (sec === 'wallets') return line('Account', '', '', o.n, o.open, '', '', '', 'Opening balance');
+    if (sec === 'assets') return line('Investment', '', '', o.n, o.v, '', '', '', '', 'Put in ₹' + (o.i || 0));
+    if (sec === 'loans') return line('Loan', '', '', o.n, -(+o.o || 0), '', '', '', '', 'EMI ₹' + (o.emi || 0));
+    if (sec === 'people') return line(o.dir === 'lent' ? 'Lent' : 'Borrowed', o.due, '', o.n, (o.dir === 'lent' ? 1 : -1) * ((+o.a || 0) - (+o.s || 0)));
+    if (sec === 'bills') return line('Bill', o.d, '', o.n, o.a, '', '', '', '', o.f);
+    if (sec === 'goals') return line('Goal', '', '', o.n || String(id).replace('dream-', 'Dream: '), o.a, '', '', '', '', 'Saved ₹' + (o.s2 || o.s || 0))
+  }
+  return line('Setting', '', '', [doc, sec, id].filter(Boolean).join(', '), '')
 }
 /* the next 45 days, one line per plan: this is what the phone widget reads */
 function soon_(b, m, NAME) {
@@ -217,9 +278,9 @@ function soon_(b, m, NAME) {
 }
 
 /* ---------- a tab for each person, in front of the family's shared tabs. Private pages never come here ---------- */
-const H_ME = ['Kind', 'Date', 'Time', 'What', 'Amount (₹)', 'Category', 'For', 'State'], T_FAMS = 'Families', T_PEOPLE = 'People';
-function people_(f, m) {
-  const F = fams_(), b = famBook_(f), seats = seats_(f), ids = F[f].tabs || {}, NAME = Object.assign({ both: 'Both', ours: 'Ours', out: 'Eating out' }, seats), all = b.getSheets(), at = {};
+const T_FAMS = 'Families', T_PEOPLE = 'People';
+function people_(f) {
+  const F = fams_(), b = famBook_(f), seats = seats_(f), ids = F[f].tabs || {}, all = b.getSheets(), at = {};
   const who = ['isaac', 'jenny'].filter(h => seats[h]); who.forEach(h => { at[h] = all.find(s => s.getSheetId() === ids[h]) });
   const mine = who.map(h => at[h]).filter(Boolean), used = all.filter(s => mine.indexOf(s) < 0).map(s => s.getName().toLowerCase());
   /* a person may share a name with another tab, such as Home: that tab is never written over */
@@ -228,19 +289,14 @@ function people_(f, m) {
   const moved = who.filter(h => at[h] && at[h].getName() !== want[h]); moved.forEach(h => at[h].setName('renaming ' + rand_().slice(0, 8))); moved.forEach(h => at[h].setName(want[h]));
   who.forEach((h, i) => { if (!at[h]) { at[h] = b.insertSheet(want[h], i); ids[h] = at[h].getSheetId(); at[h].setColumnWidth(4, 320) } });
   F[f].tabs = ids; saveP_('fams', F);
-  const from = (re, k) => Object.keys(m).filter(d => re.test(d)).flatMap(d => live_(m[d].v[k])).sort((a, b) => String(b.d).localeCompare(String(a.d))), H = (m.home || {}).v || {};
-  who.forEach(h => put_(b, at[h], H_ME, [].concat(
-    from(/^plan-/, 't').filter(x => [h, 'both'].indexOf(x.who || 'both') >= 0).map(x => ['Plan', x.d, x.at || '', x.x, '', x.sp ? 'Special day' : '', NAME[x.who || 'both'], x.rep ? 'Repeats ' + x.rep : x.ok ? 'Done' : 'To do']),
-    from(/^money-/, 'e').filter(x => x.by === h).map(x => ['Money', x.d, '', x.n || x.c, +x.a || 0, x.c, NAME[x.f] || 'Ours', x.t === 'in' ? 'Received' : x.t === 'tr' ? 'Moved' : 'Spent']),
-    live_(H.chores).filter(x => x.who === h).map(x => ['Chore', x.last || '', '', x.x, '', '', '', x.last ? 'Last done' : 'Not yet']),
-    live_(H.shop).filter(x => x.by === h).map(x => ['Shopping', '', '', x.x, '', '', '', x.ok ? 'Bought' : 'To buy']),
-    live_(H.notes).filter(x => x.by === h).map(x => ['Note', '', '', x.x, '', '', '', '']),
-    live_(H.wish).filter(x => x.who === h).map(x => ['Wish', '', '', x.x, '', '', '', x.ok ? 'Done' : '']))))
+  /* a live view of Data: the person's own rows and those for both, newest first */
+  who.forEach(h => { const s = at[h], n = '"' + seats[h].replace(/"/g, '""') + '"'; s.getRange(1, 1, 1, 10).setValues([H_ROWS.slice(0, 10)]).setFontWeight('bold'); s.setFrozenRows(1); s.getRange(2, 1).setFormula('=IFERROR(SORT(FILTER(Data!A2:J, ((Data!G2:G=' + n + ')+(Data!H2:H=' + n + ')+(Data!H2:H="Both"))*(Data!I2:I<>"Removed")), 2, FALSE), "Nothing yet")'); s.getRange(2, 2, s.getMaxRows() - 1, 1).setNumberFormat('d mmm yyyy') });
+  const m = famLoad_(b); famSave_(b, m, Object.keys(m), '', '', seats, 1)
 }
 /* the master sheet's lists: every family with a link to its sheet, and every person with a link to their tab. Never breaks the action that called it */
 function index_(f) {
   try {
-    if (f && fams_()[f]) people_(f, load_(famBook_(f)));
+    if (f && fams_()[f]) people_(f);
     const F = fams_(), all = users_(), ids = Object.keys(all), b = book_(), url = (i, g) => '=HYPERLINK("https://docs.google.com/spreadsheets/d/' + F[i].sheet + '/edit' + (g == null ? '' : '#gid=' + g) + '","Open")';
     const link = (name, col, v) => { if (v.length) tab_(name, b).getRange(2, col, v.length, 1).setFormulas(v.map(x => [x])) }, K = Object.keys(F);
     put_(b, T_FAMS, ['Family', 'People', 'Sheet'], K.map(i => [F[i].name, ids.filter(u => all[u].fam === i).map(u => all[u].name).join(', '), ''])); link(T_FAMS, 3, K.map(i => url(i)));
