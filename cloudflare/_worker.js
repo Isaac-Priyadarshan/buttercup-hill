@@ -1,4 +1,4 @@
-/* zavro-office.pages.dev: shows the Office page from GitHub Pages at the top of its own address.
+/* zavrooffice.pages.dev: shows the Office page from GitHub Pages at the top of its own address.
    shortcut: every open reads from GitHub Pages, so it needs GitHub up; upload the files to Cloudflare if that ever matters. */
 const FROM = 'https://isaac-priyadarshan.github.io/zavro/';
 const FILES = { '/': 'office/', '/manifest.webmanifest': 'office/manifest.webmanifest', '/office.js': 'office.js', '/favicon.png': 'favicon.png', '/icon-180.png': 'icon-180.png', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
