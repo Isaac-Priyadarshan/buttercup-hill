@@ -813,6 +813,18 @@ function load(fresh, quiet) {
     if (!fresh) freshen();
   }, quiet);
 }
+/* Refresh brings the newest numbers from ATS first: an RM their own, a manager the RM on screen or the whole team. Then the page is read again. */
+var pulling = 0;
+function pullNew() {
+  if (Date.now() - pulling < 30000) return;
+  pulling = Date.now();
+  call('apiFetch', [S.token, { rm: BOARD[S.page] ? S.brm : S.rm }], function (r) {
+    pulling = 0;
+    if (!r.ok) tell('Showing the last saved numbers', r.error);
+    if (BOARD[S.page]) board(true);
+    load(true, BOARD[S.page]);
+  });
+}
 setInterval(function () { if (S.token && S.v && !document.hidden) load(true, true); }, 180000);
 /* ---------- live moments: every open screen asks once a minute who has fixed a visit or booked ---------- */
 var asked = 0;
@@ -973,7 +985,7 @@ document.addEventListener('click', function (e) {
   if (e.target.closest('#back')) { peek(false); return; }
   if (e.target.closest('#cref')) { S.rp = null; crmLoad(); return; }
   if (e.target.closest('#adl')) { if (!ready()) return; S.amsg = ''; panel({ add: 1 }); return; }
-  if (e.target.closest('#ref')) { if (BOARD[S.page]) board(true); load(true, BOARD[S.page]); }
+  if (e.target.closest('#ref')) pullNew();
 });
 document.addEventListener('keydown', function (e) {
   var d = document.querySelector('.dd.open'); if (!d) return;
