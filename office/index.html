@@ -372,7 +372,7 @@ body.gho .g{border-radius:16px;border-color:#a9b8ff24!important;background:linea
     <div id="disp" aria-hidden="true"><span id="flr" hidden></span><b class="zm"></b></div>
     <h1 id="hey"></h1>
     <div id="who" hidden></div>
-    <div id="s1"><label class="cap2">Username<input id="lid" autocomplete="username" autocapitalize="none" spellcheck="false"></label><button type="button" class="go" id="lnext">Next</button></div>
+    <div id="s1"><label class="cap2">Name<input id="lid" autocomplete="username" autocapitalize="none" spellcheck="false"></label><button type="button" class="go" id="lnext">Next</button></div>
     <div id="s2" hidden><div id="orbs"><i></i><i></i><i></i><i></i><i></i><i></i><input id="lpin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" aria-label="PIN"></div>
       <div id="pad"></div></div>
     <div id="s3" hidden><div class="kg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><svg viewBox="0 0 48 24"><path fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M20 12h23M36 12v6M43 12v5"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="3.4"/></svg></div><p id="ktx"></p><label class="cap2">Key<input id="lkey" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label class="cap2">New PIN, 4 digits<input id="lnew" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label><button class="go" id="lturn">Turn the key</button></div>
@@ -684,7 +684,7 @@ function gateway() {
   if (L.length === 1) pickMe(L[0]); else step(L.length ? 0 : 1);
 }
 function hail() { var h = Math.floor(hqHour()); return 'Good ' + (h > 3 && h < 12 ? 'morning' : h > 3 && h < 17 ? 'afternoon' : 'evening'); }
-/* Greets by the username they typed, never Ghost, and says nothing about whether that login exists */
+/* Greets by the name they typed, never Ghost, and says nothing about whether that login exists */
 function greet(n) { n = n.split('@')[0].split(/[.\s]+/)[0]; $('hey').textContent = hail() + (/^ghost$/i.test(n) || !n ? '' : ', ' + n.charAt(0).toUpperCase() + n.slice(1)); }
 function pickMe(p) { $('lid').value = p.i; $('hey').textContent = $('hey').textContent.split(',')[0] + ', ' + p.n; $('lerr').textContent = ''; step(2); }
 var touch = matchMedia('(pointer:coarse)').matches;
@@ -705,16 +705,16 @@ $('pad').onclick = function (e) {
   b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); $('lerr').textContent = ''; orbs();
 };
 $('lpin').oninput = function () { this.value = this.value.replace(/\D/g, ''); $('lerr').textContent = ''; orbs(); };
-$('lnext').onclick = function () { if (!$('lid').value.trim()) { nope('Type your username first.'); return; } $('lerr').textContent = ''; greet($('lid').value.trim()); step(2); };
+$('lnext').onclick = function () { if (!$('lid').value.trim()) { nope('Type your name first.'); return; } $('lerr').textContent = ''; greet($('lid').value.trim()); step(2); };
 $('lback').onclick = function () { $('lpin').value = ''; $('lerr').textContent = ''; $('hey').textContent = $('hey').textContent.split(',')[0]; var s2 = !$('s2').hidden; step((S.folk || []).length ? 0 : 1); if (s2 && !(S.folk || []).length) $('lid').select(); };
 $('who').onclick = function (e) { var b = e.target.closest('[data-who]'); if (!b) return; if (b.dataset.who === 'new') { $('lid').value = ''; step(1); } else pickMe(S.folk[Number(b.dataset.who)]); };
 /* Forgot the PIN: a key appears in the office sheet, and turning it here sets a new PIN */
 $('lfg').onclick = function () {
-  var id = $('lid').value.trim(), g = /^ghost(\.zavro)?$/i.test(id); if (!id) { nope('Type your username first.'); return; }
+  var id = $('lid').value.trim(), g = /^ghost(\.zavro)?$/i.test(id); if (!id) { nope('Type your name first.'); return; }
   $('lerr').textContent = ''; $('lpin').value = $('lkey').value = $('lnew').value = ''; $('hey').textContent = 'A key for you';
   $('ktx').textContent = g ? 'It is in your Google Sheet ___Zavro Office Ghost, on the tab Keys. It works for 30 minutes.' : 'Ask the person who gave you this login to read it from their sheet. It works for 30 minutes.';
   step(3); $('lturn').disabled = true; $('lturn').textContent = 'Cutting your key';
-  call('apiForgot', [id], function (r) { $('lturn').disabled = false; $('lturn').textContent = 'Turn the key'; if (!r.ok) nope(r.error); }, true);
+  call('apiForgot', [id, S.link || ''], function (r) { $('lturn').disabled = false; $('lturn').textContent = 'Turn the key'; if (!r.ok) nope(r.error); }, true);
 };
 $('lnew').oninput = function () { this.value = this.value.replace(/\D/g, ''); };
 function turnKey() {
@@ -722,7 +722,7 @@ function turnKey() {
   if (!k && !S.first) { nope('Type the key from the sheet.'); return; } if (p.length !== 4) { nope('A PIN has 4 digits.'); return; }
   if (S.first) { signIn(id, S.first, p); return; }
   $('lturn').disabled = true; $('lerr').textContent = '';
-  call('apiKeyUse', [id, k, p], function (r) {
+  call('apiKeyUse', [id, k, p, S.link || ''], function (r) {
     $('lturn').disabled = false; if (!r.ok) { nope(r.error); return; }
     $('lkey').value = $('lnew').value = ''; greet(id); step(2); $('lpin').value = p; orbs(); $('lform').requestSubmit();
   });
@@ -778,7 +778,7 @@ function tellUp() { if (!S.user || lvl() === 'head' || Date.now() - (S.told || 0
 function newLink(d) {
   if (window.PAGE_URL) d.link = window.PAGE_URL + d.link.split('?t=')[1];   // the address this page is open on
   var o = document.createElement('dialog'); o.className = 'g nlk'; o.setAttribute('aria-labelledby', 'nlt');
-  o.innerHTML = '<h2 id="nlt">' + esc(d.who) + ' has a link</h2>' + (d.login ? '<p>Username: <b>' + esc(d.login) + '</b></p>' : '') + '<p class="mut">Only this team signs in with it. You can copy it again from their card.</p><input readonly aria-label="Link" value="' + esc(d.link) + '"><div class="bar"><button type="button" class="go">Copy the link</button><button type="button">Done</button></div>';
+  o.innerHTML = '<h2 id="nlt">' + esc(d.who) + ' has a link</h2>' + '<p class="mut">Only this team signs in with it, each with their name and PIN. You can copy it again from their card.</p><input readonly aria-label="Link" value="' + esc(d.link) + '"><div class="bar"><button type="button" class="go">Copy the link</button><button type="button">Done</button></div>';
   document.body.appendChild(o); var b = o.querySelectorAll('button'), i = o.querySelector('input');
   b[0].onclick = function () { i.select(); (navigator.clipboard ? navigator.clipboard.writeText(d.link) : Promise.reject()).then(function () { b[0].textContent = 'Copied'; }, function () { try { if (document.execCommand('copy')) b[0].textContent = 'Copied'; } catch (e) {} }); };
   b[1].onclick = function () { o.close(); }; o.onclose = function () { o.remove(); }; o.showModal();
@@ -2309,7 +2309,7 @@ function zLevelForm() {
 }
 function zCard(u) {
   var A = S.acc, L = A.lists[u.level] || [], lv = A.levels.filter(function (l) { return l.n === u.title; })[0], up = A.users.filter(function (x) { return x.key === u.up; })[0];
-  return '<article class="g ' + (u.active ? '' : 'off') + '"><header>' + ava(u.rm || u.id) + '<div><h3>' + esc(u.id) + '</h3><p class="mut">' + esc(u.login) + '<br>' + (u.level === 'top' ? 'All access' : u.level ? 'Reports to ' + esc(up ? up.id : 'none') : 'This level is not in the Levels tab') + '. ' + (u.active ? 'Last sign-in ' + esc(u.last || 'never') : 'Cannot sign in') + '</p></div><span class="lv ' + u.level + '">' + esc(u.title) + '</span></header>' +
+  return '<article class="g ' + (u.active ? '' : 'off') + '"><header>' + ava(u.rm || u.id) + '<div><h3>' + esc(u.id) + '</h3><p class="mut">' + (u.level === 'top' ? 'All access' : u.level ? 'Reports to ' + esc(up ? up.id : 'none') : 'This level is not in the Levels tab') + '. ' + (u.active ? 'Last sign-in ' + esc(u.last || 'never') : 'Cannot sign in') + '</p></div><span class="lv ' + u.level + '">' + esc(u.title) + '</span></header>' +
     (L.length ? '<details><summary>What they can open</summary><div class="sws">' + L.map(function (f) { var off = lv && !lv.on[f[0]]; return '<label><span>' + f[1] + (off ? ' <small class="mut">off for ' + esc(u.title) + '</small>' : '') + '</span><button class="sw" role="switch" data-acc="' + esc(u.key) + '" data-f="' + f[0] + '" aria-checked="' + !!u.can[f[0]] + '" aria-label="' + f[1] + ' for ' + esc(u.id) + '"' + (u.active && !off ? '' : ' disabled') + '><i></i></button></label>'; }).join('') + '</div></details>' : '<p class="mut">Always has everything, except the team chats.</p>') + '<button data-ed="' + esc(u.key) + '">Edit</button></article>';
 }
 /* One manager with their RMs, or one head with everybody below. Each has its own sheet and link. */
