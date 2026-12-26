@@ -63,7 +63,8 @@ function login_(q) {
     log_(u.name, 'Sign-in', 'Signed in', ''); return { t: t, you: me_(id, u) }
   })
 }
-const me_ = (id, u) => ({ id: id, name: u.name, role: u.role, home: u.home || '', pv: u.pv || 0, must: u.must || 0, money: u.role === 'member' && u.money !== 0 ? 1 : 0, fam: u.fam && fams_()[u.fam] ? { id: u.fam, name: fams_()[u.fam].name, who: seats_(u.fam), pics: faces_(u.fam) } : null });
+/* the family's own link goes to its full members only */
+const me_ = (id, u) => ({ id: id, name: u.name, role: u.role, home: u.home || '', pv: u.pv || 0, must: u.must || 0, money: u.role === 'member' && u.money !== 0 ? 1 : 0, fam: u.fam && fams_()[u.fam] ? Object.assign({ id: u.fam, name: fams_()[u.fam].name, who: seats_(u.fam), pics: faces_(u.fam) }, u.role === 'member' ? { code: fams_()[u.fam].code } : {}) : null });
 
 /* ---------- the open door: people can make their own account while it is open, then wait for a family ---------- */
 const open_ = () => { const d = readP_('door', {}); return !!d.on && (!d.until || d.until > Date.now()) };
