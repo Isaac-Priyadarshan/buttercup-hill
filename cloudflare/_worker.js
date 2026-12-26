@@ -7,7 +7,8 @@ export default {
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Not allowed', { status: 405 })
     const path = new URL(req.url).pathname
     if (/^\/office(\/|$)/.test(path)) return new Response('Not found', { status: 404 }) // Office is a separate site
-    const r = await fetch(FROM + path, { method: req.method })
+    // a family's link, like /love, opens the same page; real files always have a dot
+    const r = await fetch(FROM + (/^\/[^./]+$/.test(path) ? '/' : path), { method: req.method })
     return new Response(r.body, r)
   },
 }

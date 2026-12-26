@@ -24,7 +24,12 @@ const props_ = () => PropertiesService.getScriptProperties(), book_ = () => Spre
 const readP_ = (k, d) => { const v = props_().getProperty(k); return v ? JSON.parse(v) : d }, saveP_ = (k, v) => props_().setProperty(k, JSON.stringify(v));
 const users_ = () => { const p = props_().getProperties(), o = {}; Object.keys(p).forEach(k => { if (k.indexOf('U:') === 0) o[k.slice(2)] = JSON.parse(p[k]) }); return o }, saveU_ = (id, u) => saveP_('U:' + id, u);
 const fams_ = () => readP_('fams', {}), books_ = {}, famBook_ = f => books_[f] || (books_[f] = SpreadsheetApp.openById(fams_()[f].sheet));
-const code_ = () => rand_().slice(0, 12), byCode_ = c => { const F = fams_(); return c && Object.keys(F).find(i => F[i].code === String(c)) };
+/* a family's one link is its name, like love or ravi-mary. A name with no English letters or digits, or one the site needs itself, gets a link name that Ghost chooses */
+const SITE = /^(ghost|ghost-zavro|admin|administrator|office|support|zavro|zavro-haven)$/;
+const slug_ = n => { const s = String(n).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); return SITE.test(s) ? '' : s }, link_ = f => slug_(f.name) || f.link || '';
+const byLink_ = c => { const F = fams_(), s = String(c || '').toLowerCase(); return s && Object.keys(F).find(i => link_(F[i]) === s) };
+/* checks a family's name and link before they are saved, and gives back the link name to keep */
+function named_(F, n, link, id) { const l = slug_(n) || slug_(link || ''); if (!l) stop_('needlink'); if (Object.keys(F).some(i => i !== id && (F[i].name.toLowerCase() === n.toLowerCase() || link_(F[i]) === l))) stop_('famtaken'); return slug_(n) ? '' : l }
 /* who sits in a family's two places, by name */
 function seats_(fam, all) { const o = {}; Object.keys(all || users_()).forEach(i => { const u = (all || users_())[i]; if (u.fam === fam && u.home) o[u.home] = u.name }); return o }
 /* the photos of a family's two places: whose, and which version */
@@ -55,7 +60,8 @@ function login_(q) {
     if (u.off) stop_('off');
     /* an account that nobody has placed yet has nothing to open, so it is never signed in */
     if (u.role === 'waiting') { u.fails = 0; saveU_(id, u); stop_('soon') }
-    if (q.c && (!byCode_(q.c) || u.fam !== byCode_(q.c))) stop_('otherfam');
+    /* Ghost signs in at any link, everyone else only at their own family's. Said only after the right password */
+    if (u.role !== 'master') { const f = fams_()[u.fam]; if (!f) stop_('soon'); if (byLink_(q.c) !== u.fam) stop_('ownlink', link_(f)) }
     u.fails = 0; u.locks = 0; u.seen = Date.now(); saveU_(id, u);
     const t = rand_(), p = props_(), s = p.getProperties(), now = Date.now();
     Object.keys(s).filter(k => k.indexOf('s:') === 0 && JSON.parse(s[k]).x < now).forEach(k => p.deleteProperty(k));
@@ -64,13 +70,14 @@ function login_(q) {
   })
 }
 /* the family's own link goes to its full members only */
-const me_ = (id, u) => ({ id: id, name: u.name, role: u.role, home: u.home || '', pv: u.pv || 0, must: u.must || 0, money: u.role === 'member' && u.money !== 0 ? 1 : 0, fam: u.fam && fams_()[u.fam] ? Object.assign({ id: u.fam, name: fams_()[u.fam].name, who: seats_(u.fam), pics: faces_(u.fam) }, u.role === 'member' ? { code: fams_()[u.fam].code } : {}) : null });
+const me_ = (id, u) => ({ id: id, name: u.name, role: u.role, home: u.home || '', pv: u.pv || 0, must: u.must || 0, money: u.role === 'member' && u.money !== 0 ? 1 : 0, fam: u.fam && fams_()[u.fam] ? Object.assign({ id: u.fam, name: fams_()[u.fam].name, who: seats_(u.fam), pics: faces_(u.fam) }, u.role === 'member' ? { code: link_(fams_()[u.fam]) } : {}) : null });
 
 /* ---------- the open door: people can make their own account while it is open, then wait for a family ---------- */
 const open_ = () => { const d = readP_('door', {}); return !!d.on && (!d.until || d.until > Date.now()) };
-function door_(q) { const f = q.c ? byCode_(q.c) : ''; return { ok: 1, open: open_() && (!q.c || f) ? 1 : 0, fam: f ? fams_()[f].name : '', gone: q.c && !f ? 1 : 0 } }
+/* a name can be guessed, so a link never says whether that family exists */
+function door_() { return { ok: 1, open: open_() ? 1 : 0 } }
 function join_(q) {
-  if (!open_()) stop_('closed'); const n = clean_(q.n), pw = String(q.p || ''), want = q.c ? byCode_(q.c) : ''; if (q.c && !want) stop_('gonelink'); if (n.length < 2) stop_('bad'); if (HELD.test(n)) stop_('taken'); if (weak_(pw, n)) stop_('short');
+  if (!open_()) stop_('closed'); const n = clean_(q.n), pw = String(q.p || ''), want = byLink_(q.c); if (n.length < 2) stop_('bad'); if (HELD.test(n)) stop_('taken'); if (weak_(pw, n)) stop_('short');
   return locked_(() => {
     const all = users_(), ids = Object.keys(all); if (ids.some(i => called_(all[i], n))) stop_('taken'); if (ids.length >= 60 || ids.filter(i => all[i].role === 'waiting').length >= 20) stop_('full');
     const id = 'p' + rand_().slice(0, 10), u = { name: n, role: 'waiting', home: '', money: 1, note: want ? fams_()[want].name : clean_(q.f), want: want || '' }; setPw_(u, pw, 0); saveU_(id, u); log_(n, 'Sign-in', 'Asked to join', u.note); index_(); return { ok: 1, name: n }
@@ -129,7 +136,7 @@ function setup() {
 function tab_(n, b) { b = b || book_(); return b.getSheetByName(n) || b.insertSheet(n) }
 /* a new family: its own sheet, its own link */
 function makeFam_(id, name) {
-  const F = fams_(), b = SpreadsheetApp.create('___Zavro Haven ' + name), first = b.getSheets()[0]; F[id] = { name: name, code: code_(), sheet: b.getId() }; books_[id] = b;
+  const F = fams_(), b = SpreadsheetApp.create('___Zavro Haven ' + name), first = b.getSheets()[0]; F[id] = { name: name, sheet: b.getId() }; books_[id] = b;
   first.setName(T_ROWS); put_(b, T_ROWS, H_ROWS, []); first.getRange(1, K_COL, first.getMaxRows(), 2).setNumberFormat('@'); first.setColumnWidth(4, 320); const h = tab_(T_HIST, b); h.getRange(1, 1, 1, 5).setValues([['When', 'Who', 'Where', 'What', 'Details']]).setFontWeight('bold'); h.setFrozenRows(1);
   saveP_('fams', F); return id
 }
@@ -298,17 +305,16 @@ function index_(f) {
 function admin_(q) {
   const s = session_(q); if (s.u.role !== 'master') stop_('readonly');
   const list = () => { const a = users_(); return Object.keys(a).map(i => ({ id: i, name: a[i].name, role: a[i].role, home: a[i].home || '', fam: a[i].fam || '', note: a[i].note || '', want: a[i].want || '', off: a[i].off || 0, money: a[i].money !== 0 ? 1 : 0, must: a[i].must || 0, seen: a[i].seen || 0, pv: a[i].pv || 0, you: i === s.id ? 1 : 0 })) };
-  const view = more => { const h = tab_(T_HIST), n = h.getLastRow() - 1, k = Math.min(80, n), F = fams_(), d = readP_('door', {}); return Object.assign({ ok: 1, users: list(), fams: Object.keys(F).map(i => ({ id: i, name: F[i].name, code: F[i].code, sheet: 'https://docs.google.com/spreadsheets/d/' + F[i].sheet })), door: { open: open_() ? 1 : 0, until: open_() && d.until || 0 }, sheet: book_().getUrl(), lines: n, hist: k > 0 ? h.getRange(n + 2 - k, 1, k, 6).getValues().reverse().map(r => [r[0] instanceof Date ? r[0].getTime() : 0].concat(r.slice(1).map(String))) : [] }, more || {}) };
+  const view = more => { const h = tab_(T_HIST), n = h.getLastRow() - 1, k = Math.min(80, n), F = fams_(), d = readP_('door', {}); return Object.assign({ ok: 1, users: list(), fams: Object.keys(F).map(i => ({ id: i, name: F[i].name, code: link_(F[i]), link: F[i].link || '', sheet: 'https://docs.google.com/spreadsheets/d/' + F[i].sheet })), door: { open: open_() ? 1 : 0, until: open_() && d.until || 0 }, sheet: book_().getUrl(), lines: n, hist: k > 0 ? h.getRange(n + 2 - k, 1, k, 6).getValues().reverse().map(r => [r[0] instanceof Date ? r[0].getTime() : 0].concat(r.slice(1).map(String))) : [] }, more || {}) };
   if (q.do === 'view') return view();
   return locked_(() => {
     const all = users_(), u = all[q.id], F = fams_(), note = (what, more) => log_(s.u.name, 'Control room', what, more); let show = null, added = null;
-    const newFam = n => { n = clean_(n); if (!n) stop_('bad'); if (Object.keys(F).some(i => F[i].name.toLowerCase() === n.toLowerCase())) stop_('famtaken'); if (Object.keys(F).length >= 30) stop_('full'); const id = makeFam_('f' + rand_().slice(0, 8), n); F[id] = fams_()[id]; note('Added a family', n); return id };
+    const newFam = (n, link) => { n = clean_(n); if (!n) stop_('bad'); const own = named_(F, n, link); if (Object.keys(F).length >= 30) stop_('full'); const id = makeFam_('f' + rand_().slice(0, 8), n); F[id] = fams_()[id]; if (own) { F[id].link = own; saveP_('fams', F) } note('Added a family', n); return id };
     /* there is one control room account and no more can be made. This gives a person their family and place; each family has two full places, everyone else in it can look */
     const seat = (id, p, fam, role) => { if (['member', 'viewer'].indexOf(role) < 0) stop_('bad'); if (!F[fam]) stop_('nofam'); let home = ''; if (role === 'member') { const used = Object.keys(all).filter(i => i !== id && all[i].fam === fam && all[i].home).map(i => all[i].home); home = p.fam === fam && p.home && used.indexOf(p.home) < 0 ? p.home : ['isaac', 'jenny'].find(h => used.indexOf(h) < 0); if (!home) stop_('homes') } p.role = role; p.fam = fam; p.home = home; delete p.want; delete p.note };
     if (q.do === 'door') { const h = +q.h; saveP_('door', h < 0 ? {} : { on: 1, until: h ? Date.now() + Math.min(h, 720) * 36e5 : 0 }); note(h < 0 ? 'Closed sign-ups' : 'Opened sign-ups', h > 0 ? 'for ' + h + ' hours' : ''); return view() }
-    if (q.do === 'fam') { newFam(q.name); index_(); return view() }
-    if (q.do === 'famname') { const n = clean_(q.name); if (!F[q.id] || !n) stop_('bad'); if (Object.keys(F).some(i => i !== q.id && F[i].name.toLowerCase() === n.toLowerCase())) stop_('famtaken'); note('Renamed a family', F[q.id].name + ' to ' + n); F[q.id].name = n; saveP_('fams', F); famBook_(q.id).rename('___Zavro Haven ' + n); index_(); return view() }
-    if (q.do === 'relink') { if (!F[q.id]) stop_('bad'); F[q.id].code = code_(); saveP_('fams', F); note('Made a new link', F[q.id].name); return view() }
+    if (q.do === 'fam') { newFam(q.name, q.link); index_(); return view() }
+    if (q.do === 'famname') { const n = clean_(q.name); if (!F[q.id] || !n) stop_('bad'); const own = named_(F, n, q.link, q.id); note('Renamed a family', F[q.id].name + ' to ' + n); F[q.id].name = n; F[q.id].link = own; saveP_('fams', F); famBook_(q.id).rename('___Zavro Haven ' + n); index_(); return view() }
     if (q.do === 'add') {
       const n = clean_(q.name); if (n.length < 2) stop_('bad'); if (HELD.test(n)) stop_('taken'); if (Object.keys(all).some(i => called_(all[i], n))) stop_('taken'); if (Object.keys(all).length >= 60) stop_('full');
       const pw = FIRST, id = 'p' + rand_().slice(0, 10), p = { name: n, money: 1 }; added = p; seat(id, p, q.fam === 'new' ? newFam(q.famname) : q.fam, q.role); setPw_(p, pw, 1); saveU_(id, p); show = { name: n, pw: pw }; note('Added a person', n + (p.fam ? ', ' + F[p.fam].name : ''))
