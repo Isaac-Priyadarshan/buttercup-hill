@@ -2290,10 +2290,10 @@ function zKind(n) { return (S.acc.levels.filter(function (l) { return l.n === n;
 function zUps(level, now) {
   var A = S.acc, l = A.levels.filter(function (x) { return x.n === level; })[0], U = A.users.filter(function (u) { return u.active && u.key !== S.edit.key && (l.kind === 'rm' ? u.level === 'manager' : u.level === 'head' && u.order < l.order && u.group !== l.group); });
   if (l.kind === 'rm' && !U.length) return '<select id="uup"><option value="">Add a manager first</option></select>';
-  return '<select id="uup">' + (l.kind === 'rm' ? '' : '<option value="">Ghost</option>') + U.map(function (u) { return '<option value="' + esc(u.key) + '"' + (u.key === now ? ' selected' : '') + '>' + esc(u.id) + ', ' + esc(u.title) + ', ' + esc(u.company) + '</option>'; }).join('') + '</select>';
+  return '<select id="uup">' + (l.kind === 'rm' ? '' : '<option value="">None</option>') + U.map(function (u) { return '<option value="' + esc(u.key) + '"' + (u.key === now ? ' selected' : '') + '>' + esc(u.id) + ', ' + esc(u.title) + ', ' + esc(u.company) + '</option>'; }).join('') + '</select>';
 }
 function zCos() { return ['Zavro'].concat(S.acc.users.map(function (u) { return u.company; })).filter(function (x, i, a) { return x && a.indexOf(x) === i; }); }
-/* the company is asked only right under Ghost; everybody else has the company of the person above */
+/* the company is asked only for somebody who reports to none; everybody else has the company of the person above */
 function zCoShow() { if ($('ucos')) $('ucos').hidden = !!($('uup') && $('uup').value) || zKind($('uro').value) === 'rm'; }
 function zForm(e) {
   var A = S.acc, top = e.level === 'top', k = top ? 'top' : zKind(e.title);
@@ -2309,7 +2309,7 @@ function zLevelForm() {
 }
 function zCard(u) {
   var A = S.acc, L = A.lists[u.level] || [], lv = A.levels.filter(function (l) { return l.n === u.title; })[0], up = A.users.filter(function (x) { return x.key === u.up; })[0];
-  return '<article class="g ' + (u.active ? '' : 'off') + '"><header>' + ava(u.rm || u.id) + '<div><h3>' + esc(u.id) + '</h3><p class="mut">' + esc(u.login) + '<br>' + (u.level === 'top' ? 'All access' : u.level ? 'Reports to ' + esc(up ? up.id : 'Ghost') : 'This level is not in the Levels tab') + '. ' + (u.active ? 'Last sign-in ' + esc(u.last || 'never') : 'Cannot sign in') + '</p></div><span class="lv ' + u.level + '">' + esc(u.title) + '</span></header>' +
+  return '<article class="g ' + (u.active ? '' : 'off') + '"><header>' + ava(u.rm || u.id) + '<div><h3>' + esc(u.id) + '</h3><p class="mut">' + esc(u.login) + '<br>' + (u.level === 'top' ? 'All access' : u.level ? 'Reports to ' + esc(up ? up.id : 'none') : 'This level is not in the Levels tab') + '. ' + (u.active ? 'Last sign-in ' + esc(u.last || 'never') : 'Cannot sign in') + '</p></div><span class="lv ' + u.level + '">' + esc(u.title) + '</span></header>' +
     (L.length ? '<details><summary>What they can open</summary><div class="sws">' + L.map(function (f) { var off = lv && !lv.on[f[0]]; return '<label><span>' + f[1] + (off ? ' <small class="mut">off for ' + esc(u.title) + '</small>' : '') + '</span><button class="sw" role="switch" data-acc="' + esc(u.key) + '" data-f="' + f[0] + '" aria-checked="' + !!u.can[f[0]] + '" aria-label="' + f[1] + ' for ' + esc(u.id) + '"' + (u.active && !off ? '' : ' disabled') + '><i></i></button></label>'; }).join('') + '</div></details>' : '<p class="mut">Always has everything, except the team chats.</p>') + '<button data-ed="' + esc(u.key) + '">Edit</button></article>';
 }
 /* One manager with their RMs, or one head with everybody below. Each has its own sheet and link. */
