@@ -4,8 +4,10 @@ const FROM = 'https://isaac-priyadarshan.github.io/zavro/';
 const FILES = { '/': 'office/', '/manifest.webmanifest': 'office/manifest.webmanifest', '/office.js': 'office.js', '/favicon.png': 'favicon.png', '/icon-180.png': 'icon-180.png', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
 export default {
   async fetch(req) {
-    const u = new URL(req.url), file = Object.hasOwn(FILES, u.pathname) && FILES[u.pathname];
+    const u = new URL(req.url), team = u.pathname.match(/^\/([a-z0-9]+)(\/?)$/i);   // a team's own link, such as /isaac: the same page, which tells the script whose link it is
+    const file = Object.hasOwn(FILES, u.pathname) ? FILES[u.pathname] : team && 'office/';
     if (u.pathname === '/index.html' || u.pathname === '/office' || u.pathname === '/office/') return Response.redirect(u.origin + '/' + u.search, 302);
+    if (team && team[2]) return Response.redirect(u.origin + '/' + team[1] + u.search, 302);
     if (!file) return new Response('Not found', { status: 404 });
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Not allowed', { status: 405 });
     const r = await fetch(FROM + file).catch(() => null);

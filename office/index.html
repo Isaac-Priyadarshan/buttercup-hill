@@ -6,11 +6,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Zavro Office"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
 /* The page lives here; every number comes from the sign-in script, which checks who is asking on each call */
-window.OFFICE_JS='../office.js';window.PAGE_URL=location.origin+location.pathname.replace(/index\.html$/,'');
+window.OFFICE_JS='../office.js';window.PAGE_URL=location.origin+location.pathname.replace(/[^\/]*$/,'');
 (function(){var API="https://script.google.com/macros/s/AKfycbxfJJ72rZ6GIDqc7553SQJOyM72zSCspvfw6BiD79c0nBqg6vISzBqGX4uZnpF5_31B/exec",mk=function(ok,no){return new Proxy({},{get:function(t,k){
   if(k==='withSuccessHandler')return function(f){return mk(f,no)};if(k==='withFailureHandler')return function(f){return mk(ok,f)};
   return function(){fetch(API,{method:'POST',body:JSON.stringify({f:k,a:[].slice.call(arguments)}),redirect:'follow',credentials:'omit'}).then(function(r){return r.json()}).then(function(r){ok&&ok(r)},function(e){no&&no(e)})}}})};
-window.google={script:{run:mk(),url:{getLocation:function(f){f({parameter:{t:new URLSearchParams(location.search).get('t')||''}})}}}}})();
+window.google={script:{run:mk(),url:{getLocation:function(f){f({parameter:{t:(location.pathname.match(/^\/([a-z0-9]+)$/i)||[])[1]||new URLSearchParams(location.search).get('t')||''}})}}}}})();
 </script>
 <meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -776,7 +776,7 @@ function open_() { $('login').hidden = true; $('app').hidden = false; $('side').
 function tellUp() { if (!S.user || lvl() === 'head' || Date.now() - (S.told || 0) < 900000) return; S.told = Date.now(); setTimeout(function () { if (S.token && S.user && lvl() !== 'head') call('apiTell', [S.token], function () {}, true); }, 8000); }
 /* A new team or UH gets a link of its own: shown once here, and always on their card under People and teams */
 function newLink(d) {
-  if (window.PAGE_URL) d.link = window.PAGE_URL + '?t=' + d.link.split('?t=')[1];   // the address this page is open on
+  if (window.PAGE_URL) d.link = window.PAGE_URL + d.link.split('?t=')[1];   // the address this page is open on
   var o = document.createElement('dialog'); o.className = 'g nlk'; o.setAttribute('aria-labelledby', 'nlt');
   o.innerHTML = '<h2 id="nlt">' + esc(d.who) + ' has a link</h2>' + (d.login ? '<p>Username: <b>' + esc(d.login) + '</b></p>' : '') + '<p class="mut">Only this team signs in with it. You can copy it again from their card.</p><input readonly aria-label="Link" value="' + esc(d.link) + '"><div class="bar"><button type="button" class="go">Copy the link</button><button type="button">Done</button></div>';
   document.body.appendChild(o); var b = o.querySelectorAll('button'), i = o.querySelector('input');
@@ -2315,7 +2315,7 @@ function zCard(u) {
 /* One manager with their RMs, or one head with everybody below. Each has its own sheet and link. */
 function zGroup(u) {
   var A = S.acc, kids = A.users.filter(function (x) { return x.up === u.key; }).sort(zSort), sh = A.sheets.filter(function (x) { return x.key === u.key && x.kind === (u.level === 'head' ? 'Head' : 'Team'); })[0];
-  return '<div class="zt"><div><h2>' + (u.level === 'head' ? esc(u.id) + ', ' + esc(u.title) : 'Team ' + esc(u.id)) + '</h2><p class="mut">' + (sh ? 'Sheet: ' + esc(sh.file) : 'No sheet yet') + '</p></div>' +
+  return '<div class="zt"><div><h2>' + (u.level === 'head' ? esc(u.id) + ', ' + esc(u.title) : 'Team ' + esc(u.id)) + '</h2><p class="mut">' + (sh ? 'Sheet: ' + esc(sh.file) + (sh.code && window.PAGE_URL ? '<br>Link: ' + esc(window.PAGE_URL.replace(/^https?:\/\//, '') + sh.code) : '') : 'No sheet yet') + '</p></div>' +
     (sh ? '<a class="go" target="_blank" rel="noopener" href="' + esc(sh.url) + '">Open the sheet</a><button type="button" data-cp="' + esc(sh.code) + '">Copy their link</button>' : '<button type="button" class="go" data-mk="' + esc(u.key) + '">Make their sheet</button>') + (u.level === 'head' && sh ? '<button type="button" data-hw="' + esc(u.key) + '">See their page</button>' : '') + (u.level === 'manager' ? '<button type="button" data-up="' + esc(u.key) + '">Add to this team</button>' : '') + '</div>' +
     (u.level === 'manager' ? '<div class="acc">' + [u].concat(kids).map(zCard).join('') + '</div>' : '<div class="acc">' + zCard(u) + '</div><div class="zn">' + (kids.length ? kids.map(zGroup).join('') : '<p class="mut">Nobody reports to ' + esc(u.id) + ' yet.</p>') + '</div>');
 }
@@ -2655,7 +2655,7 @@ $('main').addEventListener('click', function (e) {
     call('apiLevelSet', [S.token, { level: b.dataset.lvn, feature: b.dataset.lvf, on: !on0 }], function (r) { b.disabled = false; if (!r.ok) { b.setAttribute('aria-checked', on0); tell('Not changed', r.error); return; } S.acc = r.data; draw(); }); return;
   }
   if (b.dataset.mk) { b.disabled = true; b.textContent = 'Making the sheet'; call('apiTeamMake', [S.token, b.dataset.mk], function (r) { if (!r.ok) { b.disabled = false; b.textContent = 'Make their sheet'; tell('Not made', r.error); return; } S.acc = r.data; draw(); load(false, true); }); return; }
-  if (b.dataset.cp) { var lk = (window.PAGE_URL || S.acc.url) + '?t=' + b.dataset.cp; (navigator.clipboard ? navigator.clipboard.writeText(lk) : Promise.reject()).then(function () { tell('Link copied', 'Only this team can sign in with it.'); }, function () { S.msg = 'Their link: ' + lk; draw(); scrollTo(0, 0); }); return; }
+  if (b.dataset.cp) { var lk = window.PAGE_URL ? window.PAGE_URL + b.dataset.cp : S.acc.url + '?t=' + b.dataset.cp; (navigator.clipboard ? navigator.clipboard.writeText(lk) : Promise.reject()).then(function () { tell('Link copied', 'Only this team can sign in with it.'); }, function () { S.msg = 'Their link: ' + lk; draw(); scrollTo(0, 0); }); return; }
   if (b.dataset.hsub) { S.hsub = b.dataset.hsub; shell(); draw(true); return; }
   if (b.dataset.hw) { S.hwho = b.dataset.hw; S.hd = null; S.hsub = S.hunit = ''; go('head'); headLoad(); return; }
   if (b.id === 'ucx') { S.edit = null; S.ladd = false; draw(); }
