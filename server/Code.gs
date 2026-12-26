@@ -46,8 +46,8 @@ const WORDS = 'amber basil birch cedar clover coral dawn ember fern fig harbor h
 function once_() { const h = rand_() + rand_(), n = i => parseInt(h.slice(i * 8, i * 8 + 8), 16); return [WORDS[n(0) % WORDS.length], WORDS[n(1) % WORDS.length], WORDS[n(2) % WORDS.length], 1000 + n(3) % 9000].join('-') }
 /* every new or reset account starts with this, and has to choose its own at the first sign-in before anything opens */
 const FIRST = '0000';
-/* what nobody may choose: under 4 characters, the first password itself, or their own name */
-const weak_ = (pw, name) => pw.length < 4 || pw === FIRST || pw.toLowerCase() === name.toLowerCase();
+/* what nobody may choose: anything but 4 digits, the first password itself, or their own name */
+const weak_ = (pw, name) => !/^[0-9]{4}$/.test(pw) || pw === FIRST || pw.toLowerCase() === name.toLowerCase();
 const setPw_ = (u, pw, must) => { u.salt = rand_(); u.hash = hash_(pw, u.salt); u.must = must ? 1 : 0; u.ep = (u.ep || 0) + 1; u.fails = 0; u.until = 0 };
 const clean_ = s => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
 function login_(q) {
