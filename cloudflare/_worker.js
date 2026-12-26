@@ -14,6 +14,11 @@ export default {
     if (!r || !r.ok) return new Response('Zavro Office cannot be reached right now. Please try again in a minute.', { status: 502 });
     const h = { 'content-type': r.headers.get('content-type'), 'cache-control': r.headers.get('cache-control') || 'max-age=600' };
     // the page sits one folder deep on GitHub and at the top here
-    return new Response(file.startsWith('office/') ? (await r.text()).replaceAll('../', './') : r.body, { headers: h });
+    let body = file.startsWith('office/') ? (await r.text()).replaceAll('../', './') : r.body;
+    // added to a Home Screen, a team's link opens that link again, because the team cannot sign in on the common one
+    const t = u.searchParams.get('t');
+    if (team && file === 'office/') body = body.replace('"manifest.webmanifest"', '"manifest.webmanifest?t=' + team[1] + '"');
+    if (file.endsWith('.webmanifest') && /^[a-z0-9]+$/i.test(t || '')) body = body.replace('"start_url": "./"', '"start_url": "./' + t + '"');
+    return new Response(body, { headers: h });
   }
 };
